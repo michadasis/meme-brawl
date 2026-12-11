@@ -1,0 +1,21 @@
+{
+  "name": "meme-brawl",
+  "version": "1.0.0",
+  "description": "Online party game where you caption meme templates and everyone rates each other's.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8"
+  }
+}
