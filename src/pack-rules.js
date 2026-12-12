@@ -15,22 +15,22 @@ export const RULES = {
     'business cat', 'hipster', 'boromir', 'brace yourselves', 'winter is coming', 'am i the only one', 'that would be great',
     'yeah if you could', 'lumbergh', 'good guy', 'derp', 'y u', 'dat ass', 'karate kyle', 'actual advice', 'laughing men',
     'ridiculously', 'redditor', 'bad pun', 'pun dog', 'joseph ducreux', 'archaic rap', 'matrix morpheus', 'morpheus', 'what year is it',
-    'aliens guy', 'wonka', 'kermit', 'but thats none of my business', 'disaster girl', 'hide the pain', 'harold', 'grandma finds',
+    'aliens guy', 'wonka', 'kermit', 'but thats none of my business', 'disaster girl', 'hide the pain', 'grandma finds',
   ]),
   wojak: words([
-    'wojak', 'doomer', 'bloomer', 'zoomer', 'coomer', 'boomer', 'npc', 'chad', 'gigachad', 'giga chad', 'soyjak', 'soy', 'pepe', 'feels',
+    'wojak', 'doomer', 'bloomer', 'zoomer', 'coomer', 'boomer', 'npc', 'chad', 'gigachad', 'giga chad', 'soyjak', 'pepe', 'feels',
     'apu', 'brainlet', 'virgin', 'yes chad', 'trad', 'sigma', 'pink wojak', 'crying wojak', 'galaxy brain', 'expanding brain',
     'bell curve', 'sad frog', 'based', 'redpill', 'red pill', 'blue pill', 
   ]),
   spongebob: words([
     'spongebob', 'sponge bob', 'squidward', 'patrick', 'mr krabs', 'mr. krabs', 'krabs', 'plankton', 'bikini bottom', 'sandy cheeks',
-    'gary', 'larry the lobster', 'mermaid man', 'barnacle boy', 'krusty krab', 'pearl', 'mrs puff', 'mrs. puff', 'squilliam', 'imagination',
-    'handsome squidward', 'mocking sponge', 'caveman spongebob', 'savage patrick',
+    'larry the lobster', 'mermaid man', 'barnacle boy', 'krusty krab', 'pearl', 'mrs puff', 'mrs. puff', 'squilliam', 'handsome squidward', 'mocking sponge', 'caveman spongebob', 'savage patrick',
+    'gary the snail', 'pearl krabs', 'squilliam fancyson', 'chum bucket', 'patchy the pirate', 'spongebob squarepants',
   ]),
   simpsons: words([
     'simpsons', 'simpson', 'homer', 'bart', 'lisa', 'marge', 'maggie', 'milhouse', 'flanders', 'mr burns', 'mr. burns', 'smithers', 'krusty',
-    'apu nahasapeemapetilon', 'skinner', 'ralph wiggum', 'wiggum', 'moe', 'grampa', 'abe simpson', 'nelson', 'comic book guy', 'otto', 'barney',
-    'lenny', 'carl', 'sideshow bob', 'chalmers', 'troy mcclure', 'frink', 'groundskeeper willie', 'martin prince', 'principal skinner', 'steamed hams',
+    'apu nahasapeemapetilon', 'skinner', 'ralph wiggum', 'wiggum', 'grampa', 'abe simpson', 'comic book guy', 'sideshow bob', 'chalmers', 'troy mcclure', 'frink', 'groundskeeper willie', 'martin prince', 'principal skinner', 'steamed hams',
+    'barney gumble', 'nelson muntz', 'moe szyslak', 'moe\'s tavern', 'lenny leonard', 'carl carlson', 'otto mann', 'springfield elementary', 'kwik-e-mart', 'duff beer',
   ]),
   anime: words([
     'anime', 'manga', 'naruto', 'sasuke', 'kakashi', 'itachi', 'madara', 'hinata', 'goku', 'vegeta', 'dragon ball', 'dbz', 'frieza', 'gohan',
@@ -38,11 +38,12 @@ export const RULES = {
     'nezuko', 'zenitsu', 'my hero academia', 'deku', 'all might', 'bakugo', 'death note', 'light yagami', 'ryuk', 'sailor moon', 'evangelion',
     'shinji', 'gendo', 'gojo', 'jujutsu', 'sukuna', 'chainsaw man', 'denji', 'makima', 'spy x family', 'anya', 'one punch', 'saitama',
     'weeb', 'waifu', 'senpai', 'kawaii', 'chika', 'kaguya', 'konosuba', 'megumin', 'gintama', 'hunter x hunter', 'killua',
-    'hisoka', 'bleach', 'ichigo', 'yugioh', 'yu-gi-oh', 'kaiba', 'pokemon', 'pikachu', 'ash ketchum', 'team rocket', 'meowth', 'psyduck',
+    'hisoka', 'ichigo', 'yugioh', 'yu-gi-oh', 'kaiba', 'pokemon', 'pikachu', 'ash ketchum', 'team rocket', 'meowth', 'psyduck',
     'totoro', 'ghibli', 'spirited away', 'neon genesis', 'fullmetal', 'edward elric', 'code geass', 'lelouch', 'steins gate', 'okabe',
     'haruhi', 'lucky star', 'k-on', 'azumanga', 'bocchi', 'frieren', 'mob psycho', 'reigen', 'tokyo ghoul', 'kaneki', 'berserk',
     'cowboy bebop', 'spike spiegel', 'akira', 'naruhodo', 'phoenix wright', 'uwu', 'nyan', 'kirito', 'sword art', 'baki', 'yujiro',
     'anime girl', 'anime boy', 'is this a pigeon', 'nichijou', 'kakegurui', 'jotaro', 'zawarudo', 'za warudo', 'yare yare',
+    'bleach anime', 'bankai', 'aizen', 'byakuya', 'kenpachi', 'rukia', 'zaraki',
   ]),
   gaming: words([
     'minecraft', 'creeper', 'enderman', 'villager', 'herobrine', 'mario', 'luigi', 'bowser', 'wario', 'waluigi', 'yoshi', 'princess peach',
@@ -79,6 +80,7 @@ export const RULES = {
     'spongebob', 'patrick', 'squidward', 'simpsons', 'homer', 'bart', 'popeye', 'flintstones', 'fred flintstone', 'jetsons', 
     'woody woodpecker', 'pink panther', 'inspector gadget', 'tmnt', 'ninja turtles', 'he-man', 'skeletor', 'thundercats', 'transformers',
     'my little pony', 'mlp', 'twilight sparkle', 'pinkie pie', 'rainbow dash', 'fluttershy', 'rarity', 'applejack',
+    'loud house', 'lincoln loud', 'the loud house',
   ]),
   movies: words([
     'star wars', 'yoda', 'anakin', 'padme', 'obi-wan', 'obi wan', 'kenobi', 'vader', 'darth', 'palpatine', 'sheev', 'mandalorian', 'grogu',
@@ -91,17 +93,17 @@ export const RULES = {
     'john wick', 'keanu', 'terminator', 'schwarzenegger', 'rocky', 'star trek', 'picard', 'spock', 'chandler',
     'seinfeld', 'kramer', 'george costanza', 'always sunny', 'charlie day', 'dennis reynolds',
     'frank reynolds', 'parks and rec', 'ron swanson', 'leslie knope', 'andy dwyer', 'april ludgate', 'brooklyn', 'jake peralta', 'captain holt',
-    'stranger things', 'squid game', 'wednesday', 'the boys', 'homelander', 'better call saul', 'mr bean', 'mr. bean', 'succession',
+    'stranger things', 'squid game', 'wednesday', 'homelander', 'better call saul', 'mr bean', 'mr. bean', 'succession',
     'sopranos', 'tony soprano', 'peaky blinders', 'thomas shelby', 'the wire', 'mad men', 'don draper', 'house md', 'dr house', 'the walking dead',
     'rick grimes', 'negan', 'dexter morgan', 'sherlock', 'doctor who', 'bridgerton', 'the crown', 'jurassic', 'jaws',
-    'back to the future', 'doc brown', 'marty mcfly', 'ghostbusters', 'indiana jones', 'pirates of the caribbean', 'jack sparrow', 'shining',
-    'heres johnny', 'american psycho', 'patrick bateman', 'fight club', 'tyler durden', 'wolf of wall street', 'jordan belfort', 'interstellar',
+    'back to the future', 'doc brown', 'marty mcfly', 'ghostbusters', 'indiana jones', 'pirates of the caribbean', 'jack sparrow', 'heres johnny', 'american psycho', 'patrick bateman', 'fight club', 'tyler durden', 'wolf of wall street', 'jordan belfort', 'interstellar',
     'inception', 'oppenheimer', 'barbie', 'dune', 'paul atreides', 'the dark knight', 'gladiator', 'maximus',
     '300', 'this is sparta', 'leonidas', 'braveheart', 'forrest gump', 'shawshank', 'the departed', 'goodfellas', 'scarface', 'the big lebowski',
     'lebowski', 'anchorman', 'ron burgundy', 'step brothers', 'will ferrell', 'zoolander', 'mean girls', 'napoleon dynamite', 'home alone',
     'kevin mccallister', 'the godfather', 'kill bill', 'django', 'inglourious', 'tarantino',
-    'no country', 'anton chigurh', 'the room', 'tommy wiseau', 'oh hi mark', 'nicolas cage', 'nic cage', 'sitcom',
-    'netflix', 'hbo', 'hollywood', 
+    'no country', 'anton chigurh', 'tommy wiseau', 'oh hi mark', 'nicolas cage', 'nic cage', 'sitcom',
+    'netflix', 'hbo', 'hollywood',
+    'the shining', 'billy butcher', 'jack torrance',
   ]),
   heroes: words([
     'marvel', 'avengers', 'thanos', 'iron man', 'tony stark', 'thor', 'loki', 'hulk', 'bruce banner', 'captain america', 'steve rogers',
@@ -110,8 +112,9 @@ export const RULES = {
     'star-lord', 'star lord', 'guardians of the galaxy', 'nick fury', 'scarlet witch', 'ultron', 'shang-chi', 
     'winter soldier', 'bucky', 'batman', 'bruce wayne', 'joker', 'superman', 'clark kent', 'wonder woman', 'the flash', 
     'aquaman', 'green lantern', 'justice league', 'harley quinn', 'riddler', 'lex luthor', 'darkseid',
-    'homelander', 'invincible', 'omni-man', 'omniman', 'superhero', 'super hero', 'jonah jameson', 'j jonah', 'green goblin',
+    'homelander', 'omni-man', 'omniman', 'superhero', 'super hero', 'jonah jameson', 'j jonah', 'green goblin',
     'doc ock', 'mysterio', 'morbius', 'its morbin', 'morbin',
+    'invincible mark grayson', 'mark grayson', 'allen the alien',
   ]),
   animals: words([
     'cat', 'cats', 'kitten', 'kitty', 'dog', 'dogs', 'doge', 'cheems', 'puppy', 'pupper', 'doggo', 'shiba', 'frog', 'frogs', 'kermit', 
@@ -120,7 +123,7 @@ export const RULES = {
     'mouse', 'mice', 'horse', 'cow', 'cows', 'pig', 'pigs', 'goat', 'sheep', 'lion', 'tiger', 'fox', 'wolf', 'wolves', 'deer',
     'moose', 'capybara', 'otter', 'walrus', 'fish', 'shark', 'dolphin', 'whale', 'crab', 'octopus', 'snail', 'turtle', 'tortoise',
     'lizard', 'snake', 'crocodile', 'alligator', 'giraffe', 'elephant', 'hippo', 'rhino', 'camel', 'llama', 'alpaca',
-    'sloth', 'koala', 'kangaroo', 'chicken', 'rooster', 'turkey', 'eagle', 'hawk', 'flamingo', 'animal', 'animals', 'grumpy cat',
+    'sloth', 'koala', 'kangaroo', 'chicken', 'rooster', 'eagle', 'hawk', 'flamingo', 'animal', 'animals', 'grumpy cat',
     'nyan cat', 'keyboard cat', 'woman yelling at cat', 'smudge', 'floppa', 'big floppa', 'bingus', 'pop cat', 'polite cat',
     'crying cat', 'vibing cat', 'shocked cat', 'catto', 'birb', 'quokka', 'hedgehog', 'axolotl', 'dinosaur', 'trex', 't-rex',
     'gecko', 'parakeet', 'cockatoo', 'hyena', 'mosquito', 'beaver', 'badger', 'skunk', 'ferret', 'chinchilla', 'guinea pig',
@@ -146,7 +149,7 @@ export const RULES = {
     'reagan', 'cheney', 'rumsfeld', 'romney', 'mccain', 'palin', 'ben shapiro', 'shapiro', 'alex jones', 
     'jordan peterson', 'liberal', 'conservative', 'leftist', 'right wing', 'left wing', 'democrat', 'republican', 'maga', 'feminist',
     'protest', 'protester', 'government', 
-    'nuclear', 'nato', 'brexit', 'murica', 
+    'nato', 'brexit', 'murica', 
   ]),
   celebs: words([
     'elon', 'musk', 'zuckerberg', 'zuck', 'bezos', 'bill gates', 'steve jobs', 'kanye', 'keanu', 'nicolas cage',
@@ -165,6 +168,22 @@ export const RULES = {
     'bryan cranston', 'aaron paul', 'giancarlo', 'bob odenkirk', 'kevin hart', 'dave chappelle', 'chappelle', 'ricky gervais', 'gervais',
     'jimmy fallon', 'fallon', 'kimmel', 'dr phil', 'judge judy', 'jerry springer', 'maury', 'gordon ramsey', 'emma stone',
   ]),
+};
+
+// names that contain a pack's keyword but are about something else entirely
+const NOT = {
+  spongebob: words(['bateman', 'swayze', 'stewart', 'mahomes', 'bruel', 'neil patrick', 'patrick henry', 'patrick kane', 'pearl harbor', 'pearl jam', 'gary oak', 'gary gensler']),
+  simpsons: words(['o j', 'oj', 'o.j', 'o.j.', 'jessica simpson', 'ashlee simpson', 'krusty krab', 'krab', 'crab', 'mona lisa', 'blackpink', 'lisa kudrow', 'chef skinner', 'b.f. skinner']),
+  cartoons: words(['bateman', 'swayze', 'stewart', 'mahomes', 'bruel', 'o j', 'oj', 'goofy ahh', 'goofy ah', 'goofy aah', 'frozen pizza', 'frozen turtle', 'frozen face', 'brain freeze']),
+  oldschool: words(['george and harold']),
+  wojak: words(['kroeger', 'based on', 'virgin mary', 'branson', 'virgin islands', 'virgin atlantic', 'virgin galactic', 'apu nahasapeemapetilon', 'simpsons apu', 'apuñalado']),
+  anime: words(['one piece of', 'just one piece', 'in one piece', 'brain bleach', 'eye bleach']),
+  gaming: words(['mangione', 'luigi mangione']),
+  movies: words(['shrimp on the barbie', 'me and the boys', 'with the boys', 'my dudes', "it's wednesday", 'its wednesday', 'it is wednesday', 'shining star']),
+  heroes: words(['okie dokie', 'loki doki', 'smite', 'snake venom', 'venomous']),
+  animals: words(['wolf of wall street', 'wolf blitzer', 'megan fox', 'fox news', 'fox sports', 'fox and friends', 'fox fake news', 'owl house', 'the goat', 'goat?', 'bear grylls', 'lame duck', 'cat valentine', 'mickey mouse', 'peppa pig', 'angry birds', 'pepe']),
+  sports: words(['boxing day', 'volkswagen', 'neil degrasse tyson', 'degrasse', 'chris tyson', 'ewan mcgregor', 'brady bunch', 'jan brady', 'marsha brady', 'national park', 'wii sports']),
+  politics: words(['homer', 'into the bush', 'into bush', 'bushes', 'bernie mac', 'lincoln loud', 'lincoln park', 'linkin park', 'lincoln riley', 'napoleon dynamite', 'alyx', 'kamala wwe']),
 };
 
 export const PACKS = [
@@ -196,12 +215,13 @@ const SPICY = words([
 ]);
 export const isSpicy = (t) => !!(t.p && t.p.includes('spicy')) || SPICY.test(t.n);
 
-// t is a compact entry from templates.json, rank is its position (most popular first)
+// t is a compact entry from templates.json, rank is its position (most popular first).
+// Packs go by name only: imgflip's search results get too loose to trust for this.
 export function packsOf(t, rank) {
   const out = ['all'];
   if (rank < HALL_SIZE) out.push('hall');
   for (const [id, re] of Object.entries(RULES)) {
-    if ((t.p && t.p.includes(id)) || re.test(t.n)) out.push(id);
+    if (re.test(t.n) && !(NOT[id] && NOT[id].test(t.n))) out.push(id);
   }
   return out;
 }

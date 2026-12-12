@@ -94,6 +94,6 @@ The host picks which packs the templates come from:
 
 Hall of Fame (the 300 most used, on by default), Old School, Wojak & Pepe, SpongeBob, Simpsons, Cartoons, Anime, Gaming, Movies & TV, Superheroes, Animals, Sports, Politics & History, Famous People, and Everything.
 
-Templates don't have tags. A template goes in a pack if one of that pack's searches found it, or if its name matches the pack's keywords (`src/pack-rules.js`). One template can be in several packs.
+Templates don't have tags, so packs go by the template's name: each pack has keywords, plus a list of names that look like they match but don't (Patrick Bateman isn't SpongeBob, Krusty Krab isn't the Simpsons, Wolf of Wall Street isn't an animal). It's all in `src/pack-rules.js`. One template can be in several packs.
 
 The full list is way too big to send to every browser, so `npm run dev` and `npm run build` first split it into pack files of 5000 templates each (`scripts/build-packs.mjs`, output in `public/packs/`). When a game starts, the host downloads the picked packs, up to 3 files per pack: the most popular one plus two random ones, so big packs still mix it up between games. Guests never download a list. The host sends the template for each meme along with the game state.
