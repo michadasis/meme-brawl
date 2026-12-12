@@ -8,7 +8,23 @@ import { params, uid } from './util.js';
 
 const TABS = params.get('net') === 'tabs';
 
-const peerOpts = () => ({ config: { iceServers: NET.iceServers }, debug: 0 });
+// Some networks (a lot of mobile data, school and office wifi) won't let two browsers talk directly.
+// A TURN relay gets around that. /api/ice hands out credentials for one, and if it's not set up
+// or slow to answer the game goes ahead with plain STUN.
+let relays = null;
+function loadRelays() {
+  if (!relays) {
+    const ask = fetch('/api/ice')
+      .then((r) => (r.ok ? r.json() : { iceServers: [] }))
+      .then((d) => (Array.isArray(d.iceServers) ? d.iceServers : []));
+    const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 3000));
+    relays = Promise.race([ask, slow]).catch(() => { relays = null; return []; });
+  }
+  return relays;
+}
+if (!TABS) loadRelays();
+
+const peerOpts = async () => ({ config: { iceServers: [...NET.iceServers, ...(await loadRelays())] }, debug: 0 });
 
 // Wraps a raw transport with pings so dead connections get noticed. WebRTC close events
 // are unreliable when a phone just locks its screen.
@@ -52,12 +68,12 @@ function guestHeartbeat(send, onDead) {
 
 // h: { onMessage(cid, msg), onLeave(cid), onTrouble(err) }
 export function hostRoom(code, h) {
-  return TABS ? tabHost(code, h) : peerHost(code, h);
+  return TABS ? tabHost(code, h) : peerOpts().then((opts) => peerHost(code, h, opts));
 }
 
-function peerHost(code, h) {
+function peerHost(code, h, opts) {
   return new Promise((resolve, reject) => {
-    const peer = new Peer(NET.prefix + code, peerOpts());
+    const peer = new Peer(NET.prefix + code, opts);
     const conns = new Map();
     let ready = false;
     const raw = {
@@ -134,12 +150,12 @@ function tabHost(code, h) {
 
 // h: { onMessage(msg), onClose() }
 export function joinRoom(code, h) {
-  return TABS ? tabJoin(code, h) : peerJoin(code, h);
+  return TABS ? tabJoin(code, h) : peerOpts().then((opts) => peerJoin(code, h, opts));
 }
 
-function peerJoin(code, h) {
+function peerJoin(code, h, opts) {
   return new Promise((resolve, reject) => {
-    const peer = new Peer(undefined, peerOpts());
+    const peer = new Peer(undefined, opts);
     let conn = null;
     let settled = false;
     let closed = false;
