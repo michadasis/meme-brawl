@@ -1,34 +1,47 @@
 # Meme Brawl
 
-An online meme party game for 2 to 10 people. Everyone gets a random meme template from the packs the host picked and a timer, writes their captions, then the memes come up one at a time with no names on them and everyone rates them. Most points after the last round wins.
+An online meme party game for 2 to 15 people. Everyone gets a random meme template from the packs the host picked and a timer, writes their captions, then the memes come up one at a time with no names on them and everyone rates them. Most points after the last round wins.
 
 Plain JavaScript + Vite, PeerJS for online play. No backend and no accounts, so it deploys to Vercel as a static site.
 
 ## How a game goes
 
-1. The host creates a room and sends the invite link (or the 4 letter code).
-2. **Make**: each player gets a template and has until the timer runs out to caption it. Text boxes can be dragged around and stretched, recoloured, resized, and you can add up to 6. Don't like the template? Reroll it (the host sets how many rerolls you get).
-3. **Rate**: memes are shown one by one, anonymously. Rate each one:
+1. The host creates a room and sends the invite link (or the 4 letter code). There's a chat for the lobby and the game, and some chill music while you wait (made on the fly in the browser, toggle it in the top bar).
+2. **Make**: each player gets a template and has until the timer runs out to caption it. Text boxes can be dragged around and stretched, recoloured, resized, and you can add up to 6. Don't like the template? Change it (the host sets how many changes you get).
+3. **Rate**: memes are shown one by one, anonymously, and it goes straight to the next one once everyone has rated:
 
-   | Rating | Author gets |
+   | Rating | Maker gets |
    | --- | --- |
-   | Like | +100 |
+   | Like | +1,000 |
    | Mid | 0 |
-   | Dislike | -50 |
+   | Dislike | -1,000 |
 
-4. **Meme buddy**: once per round you can back someone else's meme while it's up. If it ends up with more likes than dislikes you get +100, if it has more dislikes you lose 100. You can take it back while the meme is still on screen.
-5. After each round there's a leaderboard and a recap of that round's memes. After the last round there's a podium and a gallery of every meme from the game, each one downloadable as a PNG.
+4. **Meme buddy**: once per round you can back someone else's meme while it's up. You get half of whatever it ends up with, good or bad, and the maker gets +10 for every buddy. You can take it back while the meme is still on screen.
+5. **Round results**: every meme from the round with who made it, its points, ratings and buddies, next to a leaderboard that splits each player's round into meme points, buddy points and buddies bonus.
+6. After the last round there's a podium and every meme from the game, best to worst, each one downloadable as a PNG.
 
 ### Settings (host only)
 
 | Setting | Options |
 | --- | --- |
-| Meme packs | Any mix of the packs below |
-| Templates | Everyone different, or the same template for everybody |
-| Rounds | 1 to 5 |
+| Game mode | Normal, Same meme (everybody gets the same template), Relaxed (no points) |
+| Rounds | 1 to 100 |
 | Time to make | 45, 60, 90 or 120 seconds |
-| Rerolls | 0 to 3 per round |
+| Meme changes | 0 to 50 per round |
 | Time to rate | 10, 15 or 20 seconds per meme |
+| Meme packs | Any mix of the packs below |
+
+### Rules (host only, on/off)
+
+| Rule | What it does |
+| --- | --- |
+| Family friendly mode | Blanks out swear words in memes, chat and names |
+| Host decides when to continue | No timer while rating or on the results, the host clicks Next |
+| Start the game automatically | Starts 10 seconds after there are 2+ players |
+| Allow joining while the game is in progress | On by default. Off means new people can only join in the lobby |
+| Dynamic voting time | On by default. Moves to the next meme as soon as everyone has rated |
+| Disable Meme Buddy | No buddies, no buddy points |
+| GIF memes | Animated templates can come up too (about 1 in 4) |
 
 ## Run locally
 
@@ -71,6 +84,8 @@ npm run fetch-templates
 ```
 
 It saves as it goes. If it gets interrupted, `node scripts/fetch-templates.mjs --resume --done done.txt` picks up where it left off.
+
+There are also 6,700+ animated templates (`src/gifs.json`, imgflip serves them as mp4). They're split into the same packs and only load when the host turns on GIF memes. `node scripts/fetch-templates.mjs --gifs` refreshes them.
 
 The host picks which packs the templates come from:
 
