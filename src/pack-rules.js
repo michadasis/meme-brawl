@@ -172,9 +172,9 @@ export const RULES = {
 
 // names that contain a pack's keyword but are about something else entirely
 const NOT = {
-  spongebob: words(['bateman', 'swayze', 'stewart', 'mahomes', 'bruel', 'neil patrick', 'patrick henry', 'patrick kane', 'pearl harbor', 'pearl jam', 'gary oak', 'gary gensler']),
+  spongebob: words(['bateman', 'batemann', 'swayze', 'stewart', 'mahomes', 'bruel', 'neil patrick', 'patrick henry', 'patrick kane', 'pearl harbor', 'pearl jam', 'gary oak', 'gary gensler']),
   simpsons: words(['o j', 'oj', 'o.j', 'o.j.', 'jessica simpson', 'ashlee simpson', 'krusty krab', 'krab', 'crab', 'mona lisa', 'blackpink', 'lisa kudrow', 'chef skinner', 'b.f. skinner']),
-  cartoons: words(['bateman', 'swayze', 'stewart', 'mahomes', 'bruel', 'o j', 'oj', 'goofy ahh', 'goofy ah', 'goofy aah', 'frozen pizza', 'frozen turtle', 'frozen face', 'brain freeze']),
+  cartoons: words(['bateman', 'batemann', 'swayze', 'stewart', 'mahomes', 'bruel', 'o j', 'oj', 'goofy ahh', 'goofy ah', 'goofy aah', 'frozen pizza', 'frozen turtle', 'frozen face', 'brain freeze']),
   oldschool: words(['george and harold']),
   wojak: words(['kroeger', 'based on', 'virgin mary', 'branson', 'virgin islands', 'virgin atlantic', 'virgin galactic', 'apu nahasapeemapetilon', 'simpsons apu', 'apuñalado']),
   anime: words(['one piece of', 'just one piece', 'in one piece', 'brain bleach', 'eye bleach']),
