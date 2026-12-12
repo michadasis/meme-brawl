@@ -76,10 +76,7 @@ function MemeCard({ g, i, s, points = true }) {
   );
 }
 
-// the results and the podium are a snapshot of the moment they came up, people leaving
-// doesn't reshuffle the board while everyone's reading it
-export function Scores({ s: live }) {
-  const [s] = useState(live);
+export function Scores({ s }) {
   const last = s.round >= s.settings.rounds;
   const relaxed = s.settings.mode === 'relaxed';
   const leader = s.settings.leader;
@@ -121,6 +118,7 @@ export function Scores({ s: live }) {
   );
 }
 
+// the podium is the final result, it stays as it was when the game ended
 export function Podium({ s: live }) {
   const [s] = useState(live);
   const relaxed = s.settings.mode === 'relaxed';

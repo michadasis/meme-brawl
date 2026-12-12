@@ -17,6 +17,8 @@ export function Chat({ s }) {
 
   useEffect(() => { if (open) setSeen(last); }, [open, last]);
   useEffect(() => { if (open) input.current.focus(); }, [open]);
+  // opening it takes you to the newest messages, not wherever the log was left
+  useLayoutEffect(() => { if (open) log.current.scrollTop = log.current.scrollHeight; }, [open]);
 
   // The log only redraws when a message comes in, and only jumps to the bottom if you were already
   // there or the panel is open. Whether you were at the bottom has to be read before the redraw.
@@ -60,7 +62,7 @@ export function Chat({ s }) {
       <div className="chat-panel" hidden={!open}>
         <div className="chat-head"><b>Chat</b><button className="icon-btn sm" aria-label="Close chat" onClick={() => setOpen(false)}><Icon name="close" /></button></div>
         <ol className="chat-log" ref={log}>
-          {lines}
+          {lines.length ? lines : <li className="empty muted small">No messages yet. Say hi.</li>}
         </ol>
         <form className="chat-form" onSubmit={submit}>
           <input ref={input} maxLength={200} placeholder="Say something" autoComplete="off" aria-label="Chat message" value={text} onChange={(e) => setText(e.target.value)} />
