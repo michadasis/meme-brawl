@@ -41,6 +41,7 @@ Plain JavaScript + Vite, PeerJS for online play. No backend and no accounts, so 
 | Allow joining while the game is in progress | On by default. Off means new people can only join in the lobby |
 | Dynamic voting time | On by default. Moves to the next meme as soon as everyone has rated |
 | Disable Meme Buddy | No buddies, no buddy points |
+| Spicy memes | Off by default. Lets in templates that are a bit more suggestive (thicc, rizz, horny jail...). Anything actually explicit isn't in the list at all |
 | GIF memes | Animated templates can come up too (about 1 in 4) |
 
 ## Run locally
@@ -84,6 +85,8 @@ npm run fetch-templates
 ```
 
 It saves as it goes. If it gets interrupted, `node scripts/fetch-templates.mjs --resume --done done.txt` picks up where it left off.
+
+Templates that are suggestive but not explicit are tagged spicy, either by name or because the spicy searches found them (`node scripts/fetch-templates.mjs --spicy`), and they only come up when the host turns on Spicy memes. Names with anything explicit or hateful get dropped when fetching.
 
 There are also 6,700+ animated templates (`src/gifs.json`, imgflip serves them as mp4). They're split into the same packs and only load when the host turns on GIF memes. `node scripts/fetch-templates.mjs --gifs` refreshes them.
 

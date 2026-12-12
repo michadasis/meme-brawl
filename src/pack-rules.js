@@ -187,6 +187,15 @@ export const PACKS = [
 
 export const HALL_SIZE = 300;
 
+// suggestive but not explicit. These only come up when the host turns on Spicy memes.
+const SPICY = words([
+  'thicc', 'thick thighs', 'gyatt', 'gyat', 'rizz', 'rizzler', 'simp', 'simping', 'flirt', 'flirting', 'seduce', 'seductive',
+  'sexy', 'sexi', 'hottie', 'baddie', 'booty', 'bikini', 'swimsuit', 'lingerie', 'horny', 'horny jail', 'bonk', 'down bad',
+  'zesty', 'freaky', 'twerk', 'twerking', 'e-girl', 'egirl', 'e girl', 'femboy', 'shirtless', 'thirst', 'thirsty',
+  'thirst trap', 'make out', 'making out', 'body count', 'sugar daddy', 'situationship', 'nice 69', '69', 'lewd', 'suggestive',
+]);
+export const isSpicy = (t) => !!(t.p && t.p.includes('spicy')) || SPICY.test(t.n);
+
 // t is a compact entry from templates.json, rank is its position (most popular first)
 export function packsOf(t, rank) {
   const out = ['all'];

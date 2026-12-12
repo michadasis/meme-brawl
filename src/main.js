@@ -606,11 +606,11 @@ function lobbyScreen() {
       const chosen = new Set(s.settings.packs);
       // packs overlap, so with more than one picked this is an upper bound
       const ids = chosen.has('all') ? ['all'] : s.settings.packs;
-      const total = ids.reduce((n, id) => n + packSize(id), 0);
+      const total = ids.reduce((n, id) => n + packSize(id, s.settings.spicy), 0);
       $('.pack-total', node).textContent = `${ids.length > 1 ? 'up to ' : ''}${total.toLocaleString()} templates`;
       $('.packs', node).innerHTML = PACKS.filter((p) => packSize(p.id)).map((p) => `
         <button class="pack${chosen.has(p.id) ? ' on' : ''}${p.id === 'all' ? ' everything' : ''}" data-pack="${p.id}" ${isHost() ? '' : 'disabled'}>
-          <span class="pack-top"><b>${esc(p.name)}</b><span class="pack-n">${packSize(p.id).toLocaleString()}</span></span>
+          <span class="pack-top"><b>${esc(p.name)}</b><span class="pack-n">${packSize(p.id, s.settings.spicy).toLocaleString()}</span></span>
           <span class="pack-blurb">${esc(p.blurb)}</span>
         </button>`).join('');
 

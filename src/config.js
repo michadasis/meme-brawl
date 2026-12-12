@@ -33,6 +33,7 @@ export const TOGGLES = {
   lateJoin: { def: true, title: 'Allow joining while the game is in progress', desc: 'People can jump in while a game is going.' },
   dynamicVote: { def: true, title: 'Dynamic voting time', desc: 'Jump to the next meme as soon as everyone has voted.' },
   noBuddy: { def: false, title: 'Disable Meme Buddy', desc: 'Nobody can back a meme for bonus points.' },
+  spicy: { def: false, title: 'Spicy memes', desc: 'Lets in templates that are a bit more suggestive. Still nothing NSFW.' },
   gifs: { def: false, title: 'GIF memes', desc: 'Animated templates show up too. Can take longer to load on a slow connection.' },
 };
 

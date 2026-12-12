@@ -6,7 +6,7 @@ const BY_ID = new Map();
 // compact entry from the pack files -> what the game uses
 export function unpack(t) {
   // animated templates are mp4s on imgflip, and their size isn't known until the video loads
-  if (t.v) return { id: t.i, name: t.n, w: 1, h: 1, url: IMG + t.i + '.mp4', alt: null, video: true, sized: false };
+  if (t.v) return { id: t.i, name: t.n, w: 1, h: 1, url: IMG + t.i + '.mp4', alt: null, video: true, sized: false, spicy: !!t.s };
   const png = t.e === 'p';
   return {
     id: t.i,
@@ -18,6 +18,7 @@ export function unpack(t) {
     alt: t.e === 'u' ? IMG + t.i + '.png' : null,
     video: false,
     sized: true,
+    spicy: !!t.s,
   };
 }
 

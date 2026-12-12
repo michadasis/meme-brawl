@@ -281,9 +281,10 @@ export class Game {
     this.loading = true;
     this.push();
     try {
-      const { stills, gifs } = await loadPool(this.settings.packs, this.settings.gifs);
+      const { stills, gifs } = await loadPool(this.settings.packs, this.settings.gifs, this.settings.spicy);
       this.pool = stills;
       this.gifPool = gifs;
+      if (!stills.length && !gifs.length) throw new Error('empty');
     } catch {
       this.loading = false;
       this.send(this.hostPid, { t: 'error', text: "Couldn't load the meme packs. Check your connection and try again." });
