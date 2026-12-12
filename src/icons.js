@@ -9,6 +9,8 @@ export const ICON = {
   soundOn: svg(`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" ${line}/>`),
   soundOff: svg(`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" ${line}/>`),
   copy: svg(`<rect x="8" y="8" width="12" height="12" rx="2.5" ${line}/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" ${line}/>`),
+  chevL: svg(`<path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
+  chevR: svg(`<path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
   dice: svg(`<rect x="3.5" y="3.5" width="17" height="17" rx="4" ${line}/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>`),
   reroll: svg(`<path d="M20 11a8 8 0 0 0-14.8-3.5M4 13a8 8 0 0 0 14.8 3.5" ${line}/><path d="M4 4v4h4M20 20v-4h-4" ${line}/>`),
   check: svg(`<path d="M5 12.5l4.5 4.5L19 7.5" ${line}/>`),

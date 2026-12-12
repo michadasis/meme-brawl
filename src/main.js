@@ -393,6 +393,7 @@ function hostSkip(label = 'Skip') {
   { id: '30b1gx', name: 'Drake Hotline Bling', w: 1200, h: 1200, url: 'https://i.imgflip.com/30b1gx.jpg' },
   { id: '1ur9b0', name: 'Distracted Boyfriend', w: 1200, h: 800, url: 'https://i.imgflip.com/1ur9b0.jpg' },
   { id: 'gk5el', name: 'Hide the Pain Harold', w: 480, h: 601, url: 'https://i.imgflip.com/gk5el.jpg' },
+  { id: '24y43o', name: 'Change My Mind', w: 1500, h: 1123, url: 'https://i.imgflip.com/24y43o.jpg' },
 ].forEach(register);
 
 const SHOWCASE = [
@@ -409,68 +410,52 @@ const SHOWCASE = [
     { x: 0.03, y: 0.03, w: 0.94, text: 'your meme gets 4 dislikes', size: 8, color: 0, caps: true },
     { x: 0.03, y: 0.8, w: 0.94, text: 'your buddy still backed it', size: 8, color: 0, caps: true },
   ] },
+  { tpl: '24y43o', boxes: [
+    { x: 0.39, y: 0.64, w: 0.36, text: 'Mid is a compliment', size: 5.5, color: 1, caps: false },
+  ] },
 ];
 
 function homeScreen() {
   const invite = cleanCode(new URLSearchParams(location.search).get('r'));
+  const PART_NAMES = [['c', 'Colour'], ['e', 'Eyes'], ['m', 'Mouth'], ['x', 'Hat']];
+  let part = 'c';
   const node = el(`<main class="screen home">
-    <section class="hero">
-      <div class="hero-copy">
-        ${logo('big')}
-        <p class="tagline">The meme party game for your group chat. Caption a random template before the clock runs out, then everyone rates everyone. No names until the votes are in.</p>
-        <ul class="facts"><li>2 to 15 players</li><li>No sign up</li><li>Works on phones</li></ul>
-      </div>
-      <div class="collage" aria-hidden="true"></div>
-    </section>
-
-    <section class="home-grid">
-      <div class="card you">
-        <h2 class="card-title">Your look</h2>
-        <div class="av-maker">
-          <div class="av-big">${avatarSvg(profile.avatar)}</div>
-          <div class="av-parts">
-            ${[['c', 'Colour'], ['e', 'Eyes'], ['m', 'Mouth'], ['x', 'Hat']].map(([k, label]) => `
-              <div class="part">
-                <button class="arrow" data-part="${k}" data-d="-1" aria-label="Previous ${label}">&lsaquo;</button>
-                <span>${label}</span>
-                <button class="arrow" data-part="${k}" data-d="1" aria-label="Next ${label}">&rsaquo;</button>
-              </div>`).join('')}
-            <button class="btn tiny quiet dice" data-act="dice">${ICON.dice} Shuffle</button>
+    <div class="stage">
+      <div class="side left" aria-hidden="true"></div>
+      <div class="menu">
+        <h1 class="menu-logo">${logo('big')}</h1>
+        <p class="pitch">Caption random memes with your friends, then rate each other's. Nobody knows who made what until the end of the round.</p>
+        <div class="menu-card">
+          <div class="you">
+            <button class="arrow" data-d="-1" aria-label="Previous">${ICON.chevL}</button>
+            <div class="av-big">${avatarSvg(profile.avatar)}</div>
+            <button class="arrow" data-d="1" aria-label="Next">${ICON.chevR}</button>
           </div>
+          <div class="parts" role="tablist">
+            ${PART_NAMES.map(([k, label]) => `<button class="part${k === part ? ' on' : ''}" data-part="${k}" role="tab">${label}</button>`).join('')}
+            <button class="part dice" data-act="dice" title="Random look" aria-label="Random look">${ICON.dice}</button>
+          </div>
+          <input id="name" class="name-in" maxlength="${LIMITS.name}" placeholder="Your name" value="${esc(profile.name)}" autocomplete="nickname" spellcheck="false" aria-label="Your name">
+          ${invite ? `
+            <button class="btn big primary" data-act="join-invite">Join room ${invite}</button>
+            <button class="btn" data-act="create">Start my own room instead</button>
+          ` : `
+            <button class="btn big primary" data-act="create">Create a room</button>
+            <form class="join-form">
+              <input id="code" maxlength="4" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+              <button class="btn" type="submit">Join</button>
+            </form>
+          `}
         </div>
-        <label class="field">
-          <span>Name</span>
-          <input id="name" maxlength="${LIMITS.name}" placeholder="What do we call you?" value="${esc(profile.name)}" autocomplete="nickname" spellcheck="false">
-        </label>
       </div>
-
-      <div class="card play">
-        ${invite ? `
-          <h2 class="card-title">You got invited</h2>
-          <p class="muted">Room <b class="mono">${invite}</b> is waiting for you.</p>
-          <button class="btn big primary" data-act="join-invite">Join ${invite}</button>
-          <div class="or"><span>or</span></div>
-          <button class="btn" data-act="create">Start my own room</button>
-        ` : `
-          <h2 class="card-title">Play</h2>
-          <p class="muted">Start a room and send the link to your friends.</p>
-          <button class="btn big primary" data-act="create">Create a room</button>
-          <div class="or"><span>got a code?</span></div>
-          <form class="join-form">
-            <input id="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
-            <button class="btn" type="submit">Join</button>
-          </form>
-        `}
-      </div>
-    </section>
-
+      <div class="side right" aria-hidden="true"></div>
+    </div>
   </main>`);
 
-  const collage = $('.collage', node);
   SHOWCASE.forEach((m, i) => {
     const card = el(`<div class="shot s${i}"></div>`);
     card.append(memeView(m));
-    collage.append(card);
+    $(i % 2 ? '.side.right' : '.side.left', node).append(card);
   });
 
   const av = $('.av-big', node);
@@ -489,10 +474,17 @@ function homeScreen() {
   };
 
   node.addEventListener('click', (e) => {
+    // pick which part the arrows change, then flip through it
+    const tab = e.target.closest('[data-part]');
+    if (tab) {
+      part = tab.dataset.part;
+      $$('.part[data-part]', node).forEach((b) => b.classList.toggle('on', b === tab));
+      sfx.click();
+      return;
+    }
     const arrow = e.target.closest('.arrow');
     if (arrow) {
-      const k = arrow.dataset.part;
-      profile.avatar[k] = (profile.avatar[k] + +arrow.dataset.d + PARTS[k]) % PARTS[k];
+      profile.avatar[part] = (profile.avatar[part] + +arrow.dataset.d + PARTS[part]) % PARTS[part];
       sfx.click();
       redrawAvatar();
       return;
