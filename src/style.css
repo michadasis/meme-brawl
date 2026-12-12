@@ -638,3 +638,11 @@ body[data-phase="make"] .make-foot { padding-left: 64px; }
   .vote-side .rate-btns { grid-template-columns: repeat(3, 1fr); width: 100%; }
   .vote-side .rate-btn { height: 80px; }
 }
+
+/* little key hints on the rating buttons, only where there's a keyboard to press them */
+.rate-btn, .buddy-btn { position: relative; }
+.rate-btn kbd, .buddy-btn kbd { position: absolute; top: 7px; right: 8px; min-width: 18px; padding: 1px 5px; border: 1px solid var(--edge-2); border-radius: 5px; font: 600 11px/16px ui-monospace, monospace; color: var(--muted); opacity: 0.7; }
+.buddy-btn kbd { top: 50%; transform: translateY(-50%); right: 12px; }
+@media (hover: none), (pointer: coarse) { .rate-btn kbd, .buddy-btn kbd { display: none; } }
+.loading .btn { margin-top: 4px; }
+@media (hover: hover) and (pointer: fine) { .buddy-btn { padding-right: 44px; } }

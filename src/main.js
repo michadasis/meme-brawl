@@ -55,6 +55,8 @@ function receive(msg) {
     toast(msg.text);
   } else if (msg.t === 'closed') {
     endSession('The host closed the room.');
+  } else if (msg.t === 'replaced') {
+    endSession("You're in this room from another tab now, so this one stepped out.");
   } else if (msg.t === 'kicked') {
     endSession('The host kicked you from the room.');
   } else if (msg.t === 'denied') {
@@ -181,7 +183,13 @@ async function createRoom(saved = null) {
               return;
             }
             const old = pidToCid.get(who);
-            if (old && old !== cid) { cidToPid.delete(old); net.drop(old); }
+            if (old && old !== cid) {
+              // same seat from somewhere new (a duplicated tab, usually). The old one has to stop
+              // reconnecting or the two keep kicking each other out.
+              cidToPid.delete(old);
+              net.send(old, { t: 'replaced' });
+              net.drop(old);
+            }
             pidToCid.set(who, cid);
             cidToPid.set(cid, who);
             return;
@@ -246,17 +254,22 @@ async function createRoom(saved = null) {
   endSession("Couldn't get a free room code, try again.");
 }
 
+// bumped whenever someone gives up on joining, so a connection that turns up late gets thrown away
+let joinTry = 0;
+
 async function join(code, quiet = false) {
-  if (!quiet) showLoading('Joining ' + code);
+  const mine = ++joinTry;
+  if (!quiet) showLoading('Joining ' + code, true);
   try {
     const net = await joinRoom(code, { onMessage: receive, onClose: () => lostHost(code) });
+    if (mine !== joinTry) { net.close(); return false; }
     session = { code, isHost: false, net };
     net.send({ t: 'hello', pid, key: seatKey, name: profile.name, avatar: profile.avatar });
     sessionStorage.setItem('memebrawl.room', code);
     setUrl(code);
     return true;
   } catch (err) {
-    if (quiet) return false;
+    if (quiet || mine !== joinTry) return false;
     endSession(describeNetError(err));
     return false;
   }
@@ -266,7 +279,7 @@ async function lostHost(code) {
   if (!session || session.code !== code || session.closing) return;
   session = { code, isHost: false, net: { send() {}, close() {} }, reconnecting: true };
   state = null;
-  showLoading('Lost the host, hang on, they might be reloading');
+  showLoading('Lost the host, hang on, they might be reloading', true);
   // a host reload takes a few seconds, so keep knocking for a while before giving up
   const until = Date.now() + 35000;
   while (Date.now() < until) {
@@ -278,6 +291,7 @@ async function lostHost(code) {
 }
 
 function endSession(message) {
+  joinTry++;
   if (session) {
     const { net, game } = session;
     session.closing = true;
@@ -337,9 +351,11 @@ function render() {
   }
 }
 
-function showLoading(text) {
+// guests can bail out of a join that's hanging, the host's own setup is quick enough not to need it
+function showLoading(text, cancel = false) {
   screen?.destroy?.();
-  screen = { key: 'loading', el: el(`<main class="screen loading"><div class="spinner"></div><p>${esc(text)}<span class="dots"></span></p></main>`) };
+  screen = { key: 'loading', el: el(`<main class="screen loading"><div class="spinner"></div><p>${esc(text)}<span class="dots"></span></p>
+    ${cancel ? '<button class="btn small quiet" data-act="cancel">Cancel</button>' : ''}</main>`) };
   app.replaceChildren(screen.el);
 }
 
@@ -513,6 +529,8 @@ const SETTING_LABELS = {
   voteTime: ['Time to rate', (v) => v + 's'],
 };
 
+const canShare = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
+
 function lobbyScreen() {
   const node = el(`<main class="screen lobby">
     ${topbar()}
@@ -521,7 +539,7 @@ function lobbyScreen() {
         <section class="card code-card">
           <span class="eyebrow">Room code</span>
           <div class="code mono">${esc(state.code)}</div>
-          <button class="btn small" data-act="copy">${ICON.link} Copy invite link</button>
+          <button class="btn small" data-act="copy">${ICON.link} ${canShare() ? 'Share' : 'Copy'} invite link</button>
         </section>
         <section class="card settings-card">
           <h2 class="card-title">Settings <span class="hint"></span></h2>
@@ -616,7 +634,9 @@ function lobbyScreen() {
     const act = t.dataset.act;
     if (act === 'copy') {
       const link = inviteLink(state.code);
-      navigator.clipboard?.writeText(link).then(() => toast('Invite link copied'), () => toast(link));
+      // on a phone the link is going into a group chat anyway, so open the share sheet
+      if (canShare()) navigator.share({ title: 'Meme Brawl', text: `Join my Meme Brawl room (${state.code})`, url: link }).catch(() => {});
+      else navigator.clipboard?.writeText(link).then(() => toast('Invite link copied'), () => toast(link));
     }
     if (act === 'kick') send({ t: 'kick', pid: t.dataset.pid });
     if (act === 'start') send({ t: 'start' });
@@ -735,7 +755,7 @@ function makeScreen() {
       </div>
       <div class="actions">
         ${m.same ? '' : `<button class="btn" data-act="reroll">${ICON.reroll}<span></span></button>`}
-        <button class="btn primary" data-act="done">${ICON.check} I'm done</button>
+        <button class="btn primary" data-act="done" title="Ctrl + Enter">${ICON.check} I'm done</button>
       </div>
     </div>
   </main>`);
@@ -747,6 +767,13 @@ function makeScreen() {
   if (!m.done) setTimeout(() => editor.focusFirst(), 1600);
   let locked = null;
   let flushed = false;
+  // ctrl/cmd + enter locks it in from anywhere, even mid caption
+  const onKey = (e) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.target.closest?.('.chat')) return;
+    e.preventDefault();
+    $('[data-act="done"]', node).click();
+  };
+  addEventListener('keydown', onKey);
 
   node.addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -792,7 +819,7 @@ function makeScreen() {
       // the last few keystrokes might still be sitting in the debounce when time runs out
       if (!flushed && left < 1500) { flushed = true; pushDraft.flush(editor.get()); }
     },
-    destroy() { pushDraft.cancel(); editor.destroy(); },
+    destroy() { removeEventListener('keydown', onKey); pushDraft.cancel(); editor.destroy(); },
   };
 }
 
@@ -835,13 +862,22 @@ function voteScreen() {
   } else {
     box.innerHTML = `
       <div class="rate-btns">${RATINGS.map((r, i) => `
-        <button class="rate-btn ${r.key}" data-rate="${i}">${RATE_ICON[r.key]}<span>${r.label}</span></button>`).join('')}
+        <button class="rate-btn ${r.key}" data-rate="${i}">${RATE_ICON[r.key]}<span>${r.label}</span><kbd>${i + 1}</kbd></button>`).join('')}
       </div>
       ${noBuddy ? '' : `<button class="buddy-btn" data-act="buddy">
         <span class="buddy-ico">${ICON.buddy}</span>
         <span class="buddy-txt"><b>Meme buddy</b><small></small></span>
+        <kbd>B</kbd>
       </button>`}`;
   }
+  // 1 2 3 to rate and B for buddy, so people on a laptop don't have to aim
+  const onKey = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    const n = ['1', '2', '3'].indexOf(e.key);
+    if (n >= 0) $(`[data-rate="${n}"]`, node)?.click();
+    else if (e.key.toLowerCase() === 'b') $('.buddy-btn', node)?.click();
+  };
+  addEventListener('keydown', onKey);
   node.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rate]');
     if (b && !b.disabled) {
@@ -856,6 +892,7 @@ function voteScreen() {
 
   return {
     el: node,
+    destroy() { removeEventListener('keydown', onKey); },
     update(st) {
       const vv = st.vote;
       $$('.rate-btn', node).forEach((b) => {
@@ -1041,6 +1078,9 @@ const chat = (() => {
     node.classList.toggle('open', open);
     if (open) { input.focus(); update(); }
   });
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && open) $('.chat-head [data-chat="toggle"]', node).click();
+  });
   $('.chat-form', node).addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -1096,6 +1136,11 @@ document.addEventListener('click', (e) => {
     endSession();
   }
   if (act === 'skip') send({ t: 'skip' });
+  if (act === 'cancel') {
+    // still knocking on the door: just go back to the invite. Already in (reconnecting): leave properly.
+    if (session) endSession();
+    else { joinTry++; render(); }
+  }
 });
 
 // Every snapshot carries the time left, but network lag makes it wobble a little each time.

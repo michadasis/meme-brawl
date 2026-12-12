@@ -199,7 +199,7 @@ function tabJoin(code, h) {
       ch.close();
       if (notify) h.onClose();
     };
-    const timer = setTimeout(() => { if (!settled) { settled = true; ch.close(); reject({ type: 'peer-unavailable' }); } }, 2000);
+    const timer = setTimeout(() => { if (!settled) { settled = closed = true; ch.close(); reject({ type: 'peer-unavailable' }); } }, 2000);
 
     ch.onmessage = ({ data }) => {
       if (data.from !== 'host' || data.to !== me) return;
