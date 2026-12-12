@@ -17,5 +17,9 @@ export const ICON = {
   close: svg(`<path d="M6 6l12 12M18 6 6 18" ${line}/>`),
   plus: svg(`<path d="M12 5v14M5 12h14" ${line}/>`),
   pen: svg(`<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" ${line}/>`),
+  music: svg(`<path d="M9 18V6l11-2v12" ${line}/><circle cx="6.5" cy="18" r="2.5" ${line}/><circle cx="17.5" cy="16" r="2.5" ${line}/>`),
+  musicOff: svg(`<path d="M9 18V6l11-2v12" ${line} opacity=".4"/><circle cx="6.5" cy="18" r="2.5" ${line} opacity=".4"/><path d="M4 4l16 16" ${line}/>`),
+  chat: svg(`<path d="M5 18.5V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H9.5z" ${line}/><path d="M9 9.5h6M9 12.5h3.5" ${line}/>`),
+  send: svg(`<path d="M4.5 12 19.5 5l-4 14-3.5-5.5z" ${line}/><path d="m12 13.5 7.5-8.5" ${line}/>`),
   link: svg(`<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" ${line}/>`),
 };

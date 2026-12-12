@@ -1,14 +1,15 @@
 import './style.css';
-import { BUDDY, LIMITS, RATINGS, SETTINGS } from './config.js';
+import { AUTO_START_PLAYERS, GALLERY_MAX, LIMITS, RATINGS, SETTINGS, TOGGLES } from './config.js';
 import { hostRoom, joinRoom, describeNetError } from './net.js';
 import { Game, hasText } from './game.js';
 import { avatarSvg, cleanAvatar, PARTS, randomAvatar } from './avatars.js';
 import { createEditor } from './editor.js';
 import { defaultBoxes, downloadMeme, memeView } from './meme.js';
 import { ICON } from './icons.js';
-import { PACKS, packSize } from './packs.js';
-import { register } from './templates.js';
+import { PACKS, gifCount, packSize } from './packs.js';
+import { register, template } from './templates.js';
 import { sfx } from './sfx.js';
+import { music } from './music.js';
 import { $, $$, cleanCode, debounce, el, esc, params, roomCode, save, store, uid } from './util.js';
 
 const app = $('#app');
@@ -62,9 +63,12 @@ function react(prev, s) {
   if (was !== s.phase) {
     if (s.phase === 'make') {
       sfx.go();
-      splash(`Round ${s.round}`, s.make && s.make.same ? 'Same template for everyone this time' : 'You get a template. Make it funny.');
+      const sub = s.make && s.make.same ? 'Same template for everyone this time' : 'Get ready to make your meme';
+      splash(`Round ${s.round}`, sub);
     } else if (s.phase === 'vote' && was === 'make') {
-      splash('Rate time', 'Like it, mid it or hate it. One meme buddy per round.');
+      sfx.reveal();
+      const buddy = !s.settings.noBuddy && s.settings.mode !== 'relaxed';
+      splash("Time's up!", buddy ? 'Like it, mid it or hate it. One meme buddy per round.' : 'Like it, mid it or hate it.');
     } else if (s.phase === 'podium') {
       sfx.win();
       splash('Final results', '');
@@ -249,6 +253,11 @@ function mount(key, make) {
 }
 
 function render() {
+  // music plays while people hang around: the lobby and the end of the game
+  if (session && state && (state.phase === 'lobby' || state.phase === 'podium')) music.play();
+  else music.stop();
+  chat.update();
+  document.body.dataset.phase = session && state ? state.phase : 'home';
   if (!session) return mount('home', homeScreen);
   if (!state) return; // the loading screen is already up
   const s = state;
@@ -279,7 +288,8 @@ function topbar(middle = '') {
     ${logo('small')}
     <div class="topbar-mid">${middle}</div>
     <div class="topbar-right">
-      <button class="icon-btn" data-act="mute" title="Sound on/off">${sfx.muted ? ICON.soundOff : ICON.soundOn}</button>
+      <button class="icon-btn" data-act="music" title="Music on/off">${music.off ? ICON.musicOff : ICON.music}</button>
+      <button class="icon-btn" data-act="mute" title="Sound effects on/off">${sfx.muted ? ICON.soundOff : ICON.soundOn}</button>
       <button class="btn small quiet" data-act="leave">${session && session.isHost ? 'Close room' : 'Leave'}</button>
     </div>
   </header>`;
@@ -325,7 +335,7 @@ function homeScreen() {
       <div class="hero-copy">
         ${logo('big')}
         <p class="tagline">The meme party game for your group chat. Caption a random template before the clock runs out, then everyone rates everyone. No names until the votes are in.</p>
-        <ul class="facts"><li>2 to 10 players</li><li>No sign up</li><li>Works on phones</li></ul>
+        <ul class="facts"><li>2 to 15 players</li><li>No sign up</li><li>Works on phones</li></ul>
       </div>
       <div class="collage" aria-hidden="true"></div>
     </section>
@@ -371,13 +381,6 @@ function homeScreen() {
       </div>
     </section>
 
-    <section class="how">
-      <div class="step"><span class="n">1</span><h3>Get a template</h3><p>Everyone gets a different one. Hate yours? Reroll it.</p></div>
-      <div class="step"><span class="n">2</span><h3>Caption it</h3><p>Type, drag the text where it belongs, beat the clock.</p></div>
-      <div class="step"><span class="n">3</span><h3>Rate them all</h3><p>Like, mid or dislike each meme. Liked memes score, disliked ones lose points.</p></div>
-      <div class="step buddy-step"><span class="n">${ICON.buddy}</span><h3>Be a meme buddy</h3><p>Once a round, back a meme you think will land. +${BUDDY} if it does, -${BUDDY} if it flops.</p></div>
-    </section>
-    <footer class="foot">Templates from imgflip. Made for game nights.</footer>
   </main>`);
 
   const collage = $('.collage', node);
@@ -429,11 +432,17 @@ function homeScreen() {
 
 /* ---------- lobby ---------- */
 
+const MODE_HINTS = {
+  normal: 'Everyone gets their own random template.',
+  same: 'Everyone gets the same template, best caption wins.',
+  relaxed: 'No points, no pressure. Just making memes.',
+};
+
 const SETTING_LABELS = {
-  mode: ['Templates', (v) => (v === 'same' ? 'Same for all' : 'Everyone different')],
+  mode: ['Game mode', (v) => ({ normal: 'Normal', same: 'Same meme', relaxed: 'Relaxed' })[v]],
   rounds: ['Rounds', (v) => v],
   makeTime: ['Time to make', (v) => v + 's'],
-  rerolls: ['Rerolls', (v) => v],
+  rerolls: ['Meme changes', (v) => v],
   voteTime: ['Time to rate', (v) => v + 's'],
 };
 
@@ -457,6 +466,10 @@ function lobbyScreen() {
           <h2 class="card-title">Players <span class="count"></span></h2>
           <ul class="players"></ul>
         </section>
+        <section class="card rules-card">
+          <h2 class="card-title">Rules</h2>
+          <div class="rules"></div>
+        </section>
         <section class="card packs-card">
           <h2 class="card-title">Meme packs <span class="pack-total"></span></h2>
           <div class="packs"></div>
@@ -466,9 +479,54 @@ function lobbyScreen() {
     <div class="lobby-cta"></div>
   </main>`);
 
+  // steppers: tap for one, hold to keep going
+  let hold = null;
+  const setNum = (k, v) => {
+    const def = SETTINGS[k];
+    v = Math.min(def.max, Math.max(def.min, Math.round(v)));
+    if (v !== state.settings[k]) send({ t: 'settings', settings: { [k]: v } });
+    const input = $(`[data-num="${k}"]`, node);
+    if (input) input.value = v;
+    return v;
+  };
+  const stopHold = () => {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    hold = null;
+    screen?.update?.(state);
+  };
+  node.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-step]');
+    if (!b || b.disabled || !isHost()) return;
+    const k = b.dataset.step;
+    const d = +b.dataset.d;
+    hold = { k, v: state.settings[k] };
+    const tick = (delay) => {
+      hold.v = setNum(k, hold.v + d);
+      hold.timer = setTimeout(() => hold && tick(Math.max(40, delay * 0.8)), delay);
+    };
+    sfx.click();
+    tick(400);
+  });
+  addEventListener('pointerup', stopHold);
+  addEventListener('pointercancel', stopHold);
+  node.addEventListener('change', (e) => {
+    const k = e.target.dataset.num;
+    if (k && isHost()) setNum(k, parseInt(e.target.value, 10) || SETTINGS[k].min);
+  });
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.dataset.num) e.target.blur();
+  });
+
   node.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act], [data-set], [data-pack]');
+    const t = e.target.closest('[data-act], [data-set], [data-pack], [data-rule]');
     if (!t) return;
+    if (t.dataset.rule) {
+      if (!isHost()) return;
+      sfx.click();
+      send({ t: 'settings', settings: { [t.dataset.rule]: !state.settings[t.dataset.rule] } });
+      return;
+    }
     if (t.dataset.pack) {
       if (!isHost()) return;
       const id = t.dataset.pack;
@@ -513,15 +571,36 @@ function lobbyScreen() {
       for (let i = online.length; i < Math.max(4, Math.min(LIMITS.players, online.length + 2)); i++) slots.push('<li class="player empty"><span class="ghost-av"></span><span>Open seat</span></li>');
       $('.players', node).innerHTML = slots.join('');
 
-      $('.settings', node).innerHTML = Object.entries(SETTINGS).map(([k, def]) => {
+      // don't rebuild under someone who's typing a number or holding a stepper
+      const busy = hold || (document.activeElement && document.activeElement.matches('.settings input'));
+      if (!busy) $('.settings', node).innerHTML = Object.entries(SETTINGS).map(([k, def]) => {
         const [label, fmt] = SETTING_LABELS[k];
         const off = k === 'rerolls' && s.settings.mode === 'same';
+        const can = isHost() && !off;
+        const control = def.options
+          ? `<div class="seg${isHost() ? '' : ' readonly'}">
+            ${def.options.map((v) => `<button data-set="${k}" data-v="${v}" class="${s.settings[k] === v ? 'on' : ''}" ${can ? '' : 'disabled'}>${fmt(v)}</button>`).join('')}
+          </div>`
+          : `<div class="stepper${isHost() ? '' : ' readonly'}">
+            <button data-step="${k}" data-d="-1" aria-label="Less" ${can && s.settings[k] > def.min ? '' : 'disabled'}>&minus;</button>
+            <input type="number" inputmode="numeric" data-num="${k}" min="${def.min}" max="${def.max}" value="${s.settings[k]}" ${can ? '' : 'disabled'} aria-label="${label}">
+            <button data-step="${k}" data-d="1" aria-label="More" ${can && s.settings[k] < def.max ? '' : 'disabled'}>+</button>
+            <span class="range-hint">${def.min}&ndash;${def.max}</span>
+          </div>`;
+        const hint = k === 'mode' ? `<span class="setting-hint">${MODE_HINTS[s.settings.mode]}</span>` : '';
         return `<div class="setting${off ? ' off' : ''}">
           <span class="setting-label">${label}</span>
-          <div class="seg${isHost() ? '' : ' readonly'}">
-            ${def.options.map((v) => `<button data-set="${k}" data-v="${v}" class="${s.settings[k] === v ? 'on' : ''}" ${isHost() && !off ? '' : 'disabled'}>${fmt(v)}</button>`).join('')}
-          </div>
+          ${control}${hint}
         </div>`;
+      }).join('');
+
+      $('.rules', node).innerHTML = Object.entries(TOGGLES).map(([k, t]) => {
+        const on = !!s.settings[k];
+        const extra = k === 'gifs' && on ? ` ${gifCount(s.settings.packs).toLocaleString()} GIFs in your packs.` : '';
+        return `<button class="rule${on ? ' on' : ''}" data-rule="${k}" role="switch" aria-checked="${on}" ${isHost() ? '' : 'disabled'}>
+          <span class="rule-txt"><b>${esc(t.title)}</b><small>${esc(t.desc + extra)}</small></span>
+          <span class="switch"><i></i></span>
+        </button>`;
       }).join('');
 
       const chosen = new Set(s.settings.packs);
@@ -538,13 +617,19 @@ function lobbyScreen() {
       const cta = $('.lobby-cta', node);
       if (isHost()) {
         const enough = online.length >= 2;
+        const counting = s.settings.autoStart && s.endsIn != null;
         cta.innerHTML = s.loading
           ? `<p class="muted">Loading meme packs<span class="dots"></span></p><button class="btn big primary" disabled>Starting</button>`
-          : `<p class="muted">${enough ? `${online.length} players in. Everyone here?` : 'Waiting for at least one more person'}${enough ? '' : '<span class="dots"></span>'}</p>
+          : counting
+            ? `<p class="muted">Starting by itself in <b data-timer></b>s</p><button class="btn big primary" data-act="start">Start now</button>`
+            : `<p class="muted">${enough ? `${online.length} players in. Everyone here?` : 'Waiting for at least one more person'}${enough ? '' : '<span class="dots"></span>'}</p>
           <button class="btn big primary" data-act="start" ${enough ? '' : 'disabled'}>Start game</button>`;
       } else {
         const host = playerById(s.host);
-        cta.innerHTML = `<p class="waiting">${s.loading ? 'Loading meme packs' : `Waiting for ${esc(host ? host.name : 'the host')} to start`}<span class="dots"></span></p>`;
+        const counting = s.settings.autoStart && s.endsIn != null;
+        cta.innerHTML = counting
+          ? `<p class="waiting">Game starts in <b data-timer></b>s</p>`
+          : `<p class="waiting">${s.loading ? 'Loading meme packs' : s.settings.autoStart ? `Starts by itself once there are ${AUTO_START_PLAYERS}+ players` : `Waiting for ${esc(host ? host.name : 'the host')} to start`}<span class="dots"></span></p>`;
       }
     },
   };
@@ -599,6 +684,7 @@ function makeScreen() {
       pushDraft.cancel();
       sfx.click();
       send({ t: 'done', meme });
+      toast('Meme submitted. Fingers crossed.');
     }
     if (act === 'undone') send({ t: 'undone' });
     if (act === 'reroll') {
@@ -648,20 +734,24 @@ function doneStrip(s) {
 /* ---------- rating ---------- */
 
 const RATE_ICON = { dislike: ICON.dislike, mid: ICON.mid, like: ICON.like };
-const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
+const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString();
+const fmt = (n) => n.toLocaleString();
+const roundTotal = (p) => (p.round ? p.round.meme + p.round.buddy + p.round.bonus : 0);
 
 function voteScreen() {
   const s = state;
   const v = s.vote;
+  const leader = s.settings.leader;
+  const noBuddy = s.settings.noBuddy || s.settings.mode === 'relaxed';
   const node = el(`<main class="screen vote">
-    ${topbar(`<span class="pill">Round ${s.round} &middot; Meme ${v.idx + 1} of ${v.count}</span>${hostSkip()}`)}
-    <div class="timebar"><i data-bar></i></div>
+    ${topbar(`<span class="pill">Meme ${v.idx + 1} of ${v.count}</span>${leader ? '' : clock()}${hostSkip(leader ? 'Next meme' : 'Skip')}`)}
+    ${leader ? '' : '<div class="timebar"><i data-bar></i></div>'}
     <div class="vote-body">
       <div class="vote-meme"></div>
       <aside class="vote-side">
         <div class="rate-box"></div>
-        <div class="reveal" hidden></div>
         <div class="voted"><span class="eyebrow">Rated</span><div class="faces"></div></div>
+        ${leader && !isHost() ? '<p class="muted small">The host moves on when everyone is ready.</p>' : ''}
       </aside>
     </div>
   </main>`);
@@ -675,10 +765,10 @@ function voteScreen() {
       <div class="rate-btns">${RATINGS.map((r, i) => `
         <button class="rate-btn ${r.key}" data-rate="${i}">${RATE_ICON[r.key]}<span>${r.label}</span></button>`).join('')}
       </div>
-      <button class="buddy-btn" data-act="buddy">
+      ${noBuddy ? '' : `<button class="buddy-btn" data-act="buddy">
         <span class="buddy-ico">${ICON.buddy}</span>
         <span class="buddy-txt"><b>Meme buddy</b><small></small></span>
-      </button>`;
+      </button>`}`;
   }
   node.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rate]');
@@ -692,7 +782,6 @@ function voteScreen() {
     if (bb && !bb.disabled) { sfx.click(); send({ t: 'buddy' }); }
   });
 
-  let shown = false;
   return {
     el: node,
     update(st) {
@@ -700,41 +789,26 @@ function voteScreen() {
       $$('.rate-btn', node).forEach((b) => {
         b.classList.toggle('picked', vv.myVote === +b.dataset.rate);
         b.classList.toggle('dim', vv.myVote != null && vv.myVote !== +b.dataset.rate);
-        b.disabled = vv.revealed;
       });
       const bb = $('.buddy-btn', node);
       if (bb) {
         bb.classList.toggle('on', vv.buddy);
-        bb.disabled = vv.revealed || vv.buddyUsed;
+        bb.disabled = vv.buddyUsed;
         $('small', bb).textContent = vv.buddy
-          ? (vv.revealed ? `You backed this one` : `You're backing this one. Tap to take it back.`)
+          ? "You're its buddy. Tap again to take it back."
           : vv.buddyUsed
             ? 'Already used this round'
-            : `Back it: +${BUDDY} if it lands, −${BUDDY} if it flops`;
+            : 'Back it and get half of what it scores';
       }
       $('.faces', node).innerHTML = vv.voted.map((id) => {
         const p = playerById(id);
         return p ? `<span class="mini done" title="${esc(p.name)}">${avatarSvg(p.avatar)}</span>` : '';
       }).join('') || '<span class="muted small">Nobody yet</span>';
-
-      if (vv.revealed && !shown) {
-        shown = true;
-        const author = playerById(vv.author);
-        const buddies = vv.buddies.map(playerById).filter(Boolean);
-        const rv = $('.reveal', node);
-        rv.innerHTML = `
-          <div class="by">${author ? avatarSvg(author.avatar) : ''}<div><span class="eyebrow">Made by</span><b>${esc(author ? author.name : 'someone who left')}</b></div><div class="pts ${vv.points > 0 ? 'up' : vv.points < 0 ? 'down' : ''}">${signed(vv.points)}</div></div>
-          <div class="tally">${RATINGS.map((r, i) => `<span class="t ${r.key}">${RATE_ICON[r.key]}<b>${vv.tally[i]}</b></span>`).join('')}</div>
-          ${buddies.length ? `<div class="buddies"><span class="eyebrow">Buddies</span><div class="buddy-list">${buddies.map((p) => `<span class="mini done" title="${esc(p.name)}">${avatarSvg(p.avatar)}</span>`).join('')}</div><span class="bpts ${vv.buddyPts > 0 ? 'up' : vv.buddyPts < 0 ? 'down' : ''}">${signed(vv.buddyPts)} each</span></div>` : ''}`;
-        rv.hidden = false;
-        node.classList.add('revealed');
-        if (vv.points > 0) sfx.points(); else sfx.boo();
-      }
     },
   };
 }
 
-/* ---------- scores ---------- */
+/* ---------- results ---------- */
 
 function ranked(players) {
   const rows = players.filter((p) => p.online || p.score !== 0).slice().sort((a, b) => b.score - a.score);
@@ -746,43 +820,63 @@ function ranked(players) {
   });
 }
 
-function rankRows(rows) {
-  return rows.map((p, i) => `<li class="${p.pid === pid ? 'me' : ''}${p.place === 1 ? ' lead' : ''}" style="--i:${i}">
-    <span class="place">${p.place}</span>${avatarSvg(p.avatar)}
-    <span class="pname">${esc(p.name)}</span>
-    ${p.delta ? `<span class="delta ${p.delta < 0 ? 'down' : ''}">${signed(p.delta)}</span>` : ''}
-    <span class="score">${p.score}</span>
-  </li>`).join('');
+function rankRows(rows, breakdown = false) {
+  return rows.map((p, i) => {
+    const r = p.round || { meme: 0, buddy: 0, bonus: 0 };
+    const lines = [['Meme points', r.meme], ['Meme buddy', r.buddy], ['Buddies bonus', r.bonus]].filter(([, n]) => n);
+    return `<li class="${p.pid === pid ? 'me' : ''}${p.place === 1 ? ' lead' : ''}" style="--i:${i}">
+      <div class="rank-main">
+        <span class="place">${p.place}</span>${avatarSvg(p.avatar)}
+        <span class="pname">${esc(p.name)}</span>
+        ${roundTotal(p) ? `<span class="delta ${roundTotal(p) < 0 ? 'down' : ''}">${signed(roundTotal(p))}</span>` : ''}
+        <span class="score">${fmt(p.score)}</span>
+      </div>
+      ${breakdown && lines.length ? `<div class="rank-lines">${lines.map(([label, n]) => `<span>${label} <b class="${n < 0 ? 'down' : 'up'}">${signed(n)}</b></span>`).join('')}</div>` : ''}
+    </li>`;
+  }).join('');
 }
 
 function scoresScreen() {
   const s = state;
   const last = s.round >= s.settings.rounds;
-  const recap = (s.recap || []).slice().sort((a, b) => b.points - a.points);
+  const relaxed = s.settings.mode === 'relaxed';
+  const leader = s.settings.leader;
+  const recap = s.recap || [];
+  const nextLabel = last ? 'Final results' : 'Next round';
   const node = el(`<main class="screen scores">
-    ${topbar(`<span class="pill">Round ${s.round} of ${s.settings.rounds} done</span>${clock()}${hostSkip('Next')}`)}
-    <div class="scores-grid">
-      <section class="card board">
-        <h2 class="card-title">${s.emptyRound ? 'Nobody wrote anything. Bold.' : 'Leaderboard'}</h2>
-        <ol class="ranks">${rankRows(ranked(s.players))}</ol>
-        <p class="next muted">${last ? 'Final results' : 'Next round'} in <b data-timer></b>s</p>
+    ${topbar(`<span class="pill">Round ${s.round} of ${s.settings.rounds}</span>${leader ? '' : clock()}${hostSkip(leader ? nextLabel : 'Skip')}`)}
+    <div class="scores-grid${relaxed ? ' relaxed' : ''}">
+      <section class="recap">
+        <h2 class="card-title">${s.emptyRound ? 'Nobody wrote anything. Bold.' : 'This round'}</h2>
+        <div class="recap-grid"></div>
       </section>
-      ${recap.length ? `<section class="recap"><h2 class="card-title">This round</h2><div class="recap-grid"></div></section>` : ''}
+      ${relaxed ? '' : `<section class="card board">
+        <h2 class="card-title">Leaderboard</h2>
+        <ol class="ranks">${rankRows(ranked(s.players), true)}</ol>
+      </section>`}
     </div>
+    <p class="next muted">${leader ? (isHost() ? `Hit <b>${nextLabel}</b> up top when everyone's done looking` : 'Waiting for the host to move on<span class="dots"></span>') : `${nextLabel} in <b data-timer></b>s`}</p>
   </main>`);
   const grid = $('.recap-grid', node);
-  recap.forEach((g, i) => grid.append(memeCard(g, i)));
+  recap.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
   node.addEventListener('click', (e) => onSave(e, recap));
   return { el: node };
 }
 
-function memeCard(g, i) {
+function memeCard(g, i, points = true) {
+  const buddies = (g.buddies || []).map(playerById).filter(Boolean);
   const card = el(`<figure class="gcard" style="--i:${i}">
     <div class="gmeme"></div>
     <figcaption>
-      <span class="by">${g.avatar ? avatarSvg(g.avatar) : ''}<span>${esc(g.name)}</span></span>
-      <span class="gpts ${g.points > 0 ? 'up' : g.points < 0 ? 'down' : ''}">${signed(g.points)}</span>
-      <button class="icon-btn sm" data-dl="${i}" title="Download">${ICON.download}</button>
+      <div class="gtop">
+        <span class="by">${g.avatar ? avatarSvg(g.avatar) : ''}<span>${esc(g.name)}</span></span>
+        ${points ? `<span class="gpts ${g.points > 0 ? 'up' : g.points < 0 ? 'down' : ''}">${signed(g.points)}</span>` : ''}
+        ${template(g.meme.tpl)?.video ? '' : `<button class="icon-btn sm" data-dl="${i}" title="Download">${ICON.download}</button>`}
+      </div>
+      ${points ? `<div class="gbottom">
+        ${g.tally ? `<span class="gtally">${RATINGS.map((r, k) => `<span class="${r.key}">${RATE_ICON[r.key]}${g.tally[k]}</span>`).join('')}</span>` : ''}
+        <span class="gbuddies" title="${esc(buddies.map((p) => p.name).join(', '))}">${ICON.buddy}${buddies.length} ${buddies.length === 1 ? 'buddy' : 'buddies'}</span>
+      </div>` : ''}
     </figcaption>
   </figure>`);
   $('.gmeme', card).append(memeView(g.meme));
@@ -800,41 +894,104 @@ function onSave(e, list) {
 
 function podiumScreen() {
   const s = state;
+  const relaxed = s.settings.mode === 'relaxed';
   const rows = ranked(s.players);
   const top = rows.slice(0, 3);
   const winners = rows.filter((p) => p.place === 1);
   const order = [top[1], top[0], top[2]];
-  const gallery = (s.gallery || []).slice().sort((a, b) => b.points - a.points);
+  const gallery = s.gallery || [];
   const node = el(`<main class="screen podium">
     ${topbar()}
-    <h1 class="winner">${winners.length > 1 ? "It's a tie" : `${esc(winners[0]?.name || 'Nobody')} wins`}</h1>
-    <div class="stands">
+    <h1 class="winner">${relaxed ? "That's a wrap" : winners.length > 1 ? "It's a tie" : `${esc(winners[0]?.name || 'Nobody')} wins`}</h1>
+    ${relaxed ? '' : `<div class="stands">
       ${order.map((p, i) => p ? `<div class="stand s${p.place}">
         ${p.place === 1 ? `<span class="crown">${ICON.crown}</span>` : ''}
         ${avatarSvg(p.avatar)}
         <b class="pname">${esc(p.name)}</b>
-        <span class="score">${p.score}</span>
+        <span class="score">${fmt(p.score)}</span>
         <div class="block p${[2, 1, 3][i]}"><span>${p.place}</span></div>
       </div>` : '<div class="stand blank"></div>').join('')}
     </div>
-    ${rows.length > 3 ? `<ol class="ranks rest">${rankRows(rows.slice(3))}</ol>` : ''}
+    ${rows.length > 3 ? `<ol class="ranks rest">${rankRows(rows.slice(3))}</ol>` : ''}`}
     <div class="podium-cta">
-      ${isHost() ? '<button class="btn big primary" data-act="again">Play again</button>' : '<p class="waiting">The host can start another game<span class="dots"></span></p>'}
+      ${isHost() ? '<button class="btn big primary" data-act="again">Back to the lobby</button>' : '<p class="waiting">The host can start another game<span class="dots"></span></p>'}
     </div>
     ${gallery.length ? `<section class="gallery">
-      <h2 class="card-title">Every meme from this game</h2>
+      <h2 class="card-title">${relaxed ? 'Every meme from this game' : 'Hall of fame to hall of shame'}${gallery.length >= GALLERY_MAX ? ` <span class="hint">top ${GALLERY_MAX}</span>` : ''}</h2>
       <div class="grid"></div>
     </section>` : ''}
   </main>`);
 
   const grid = $('.grid', node);
-  gallery.forEach((g, i) => grid.append(memeCard(g, i)));
+  gallery.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
   node.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="again"]')) send({ t: 'again' });
     onSave(e, gallery);
   });
   return { el: node };
 }
+
+/* ---------------- chat ---------------- */
+
+// one panel for the whole session, it sits on top of whatever screen is showing
+const chat = (() => {
+  const node = el(`<div class="chat" hidden>
+    <button class="chat-fab" data-chat="toggle" aria-label="Chat">${ICON.chat}<span class="chat-badge" hidden></span></button>
+    <div class="chat-panel" hidden>
+      <div class="chat-head"><b>Chat</b><button class="icon-btn sm" data-chat="toggle" aria-label="Close chat">${ICON.close}</button></div>
+      <ol class="chat-log"></ol>
+      <form class="chat-form">
+        <input maxlength="200" placeholder="Say something" autocomplete="off" aria-label="Chat message">
+        <button class="icon-btn" type="submit" aria-label="Send">${ICON.send}</button>
+      </form>
+    </div>
+  </div>`);
+  document.body.append(node);
+  const panel = $('.chat-panel', node);
+  const log = $('.chat-log', node);
+  const badge = $('.chat-badge', node);
+  const input = $('input', node);
+  let open = false;
+  let seen = 0; // last message you've had the panel open for
+  let shown = 0; // last message drawn
+
+  node.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-chat="toggle"]')) return;
+    open = !open;
+    panel.hidden = !open;
+    node.classList.toggle('open', open);
+    if (open) { input.focus(); update(); }
+  });
+  $('.chat-form', node).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    send({ t: 'chat', text });
+    input.value = '';
+  });
+
+  function update() {
+    const msgs = (session && state && state.chat) || [];
+    node.hidden = !(session && state);
+    if (node.hidden) { open = false; panel.hidden = true; node.classList.remove('open'); seen = shown = 0; log.innerHTML = ''; return; }
+    const last = msgs.length ? msgs[msgs.length - 1].n : 0;
+    if (last !== shown) {
+      shown = last;
+      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      log.innerHTML = msgs.map((m) => {
+        const p = playerById(m.pid);
+        return `<li class="${m.pid === pid ? 'mine' : ''}">${p ? avatarSvg(p.avatar) : ''}<div><b>${esc(p ? p.name : 'Someone')}</b><span>${esc(m.text)}</span></div></li>`;
+      }).join('') || '<li class="empty muted small">No messages yet. Say hi.</li>';
+      if (atBottom || open) log.scrollTop = log.scrollHeight;
+      const fresh = msgs.filter((m) => m.n > seen && m.pid !== pid).length;
+      if (!open && fresh && msgs[msgs.length - 1].pid !== pid) sfx.click();
+      badge.hidden = open || !fresh;
+      badge.textContent = fresh > 9 ? '9+' : fresh;
+    }
+    if (open) { seen = last; badge.hidden = true; }
+  }
+  return { update };
+})();
 
 /* ---------------- global bits ---------------- */
 
@@ -843,6 +1000,10 @@ document.addEventListener('click', (e) => {
   if (act === 'mute') {
     const m = sfx.toggle();
     $$('[data-act="mute"]').forEach((b) => { b.innerHTML = m ? ICON.soundOff : ICON.soundOn; });
+  }
+  if (act === 'music') {
+    const m = music.toggle();
+    $$('[data-act="music"]').forEach((b) => { b.innerHTML = m ? ICON.musicOff : ICON.music; });
   }
   if (act === 'leave') endSession();
   if (act === 'skip') send({ t: 'skip' });
