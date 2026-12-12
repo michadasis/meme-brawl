@@ -64,13 +64,6 @@ export function loadChunk(pack, n) {
   return chunks.get(key);
 }
 
-// renders the template's image, or a looping muted video for GIF templates
-export function media(t, extra = '') {
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  if (t.video) return `<video src="${esc(t.url)}" data-tpl="${esc(t.id)}" autoplay loop muted playsinline disablepictureinpicture preload="auto" ${extra}></video>`;
-  return `<img src="${esc(t.url)}" alt="${esc(t.name)}" data-tpl="${esc(t.id)}" draggable="false" ${extra}>`;
-}
-
 // once a GIF's video knows its size, fix up the template and every meme showing it
 addEventListener('loadedmetadata', (e) => {
   const v = e.target;

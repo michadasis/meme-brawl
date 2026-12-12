@@ -2,7 +2,7 @@
 
 An online meme party game for 2 to 15 people. Everyone gets a random meme template from the packs the host picked and a timer, writes their captions, then the memes come up one at a time with no names on them and everyone rates them. Most points after the last round wins.
 
-Plain JavaScript + Vite, PeerJS for online play. No backend and no accounts, so it deploys to Vercel as a static site.
+React + Vite, PeerJS for online play. The screens are in `src/ui`, everything about rooms and the game itself (`room.js`, `game.js`, `net.js`) is plain JS and doesn't know React is there. No backend and no accounts, so it deploys to Vercel as a static site.
 
 ## How a game goes
 

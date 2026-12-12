@@ -1,15 +1,3 @@
-export const $ = (sel, root = document) => root.querySelector(sel);
-export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-
-export function el(html) {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild;
-}
-
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const randInt = (n) => Math.floor(Math.random() * n);
 export const pick = (arr) => arr[randInt(arr.length)];

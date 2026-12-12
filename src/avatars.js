@@ -61,18 +61,18 @@ export function randomAvatar() {
 }
 
 export function cleanAvatar(a) {
-  const r = randomAvatar();
-  if (!a || typeof a !== 'object') return r;
+  if (!a || typeof a !== 'object') return randomAvatar();
+  // only roll a random face when a part is actually missing, this runs every time a face is drawn
+  let r = null;
   const out = {};
-  for (const k of Object.keys(PARTS)) out[k] = Number.isInteger(a[k]) ? clamp(a[k], 0, PARTS[k] - 1) : r[k];
+  for (const k of Object.keys(PARTS)) out[k] = Number.isInteger(a[k]) ? clamp(a[k], 0, PARTS[k] - 1) : (r = r || randomAvatar())[k];
   return out;
 }
 
-export function avatarSvg(a, cls = 'av') {
+// the inside of the face's <svg>, <Avatar> wraps it
+export function avatarInner(a) {
   a = cleanAvatar(a);
-  return `<svg class="${cls}" viewBox="-4 -6 72 72" aria-hidden="true">`
-    + `<path d="M32 9c15 0 25 9 25 24 0 14-10 24-25 24S7 47 7 33C7 18 17 9 32 9z" fill="${SKINS[a.c]}" ${s}/>`
+  return `<path d="M32 9c15 0 25 9 25 24 0 14-10 24-25 24S7 47 7 33C7 18 17 9 32 9z" fill="${SKINS[a.c]}" ${s}/>`
     + `<path d="M15 41q2 6 7 8" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>`
-    + EYES[a.e] + MOUTHS[a.m] + EXTRAS[a.x]
-    + '</svg>';
+    + EYES[a.e] + MOUTHS[a.m] + EXTRAS[a.x];
 }
