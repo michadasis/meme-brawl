@@ -2,6 +2,7 @@
 // the actual typing happens in the list next to it (way less painful on phones than editing on the image).
 import { LIMITS, TEXT_COLORS } from './config.js';
 import { boxStyle, template, watchSize } from './meme.js';
+import { media } from './templates.js';
 import { $, $$, clamp, el, esc } from './util.js';
 import { ICON } from './icons.js';
 
@@ -16,7 +17,7 @@ export function createEditor({ meme, onChange }) {
   const root = el(`<div class="editor">
     <div class="stage-wrap">
       <div class="meme editing" style="--ar:${t.w / t.h};aspect-ratio:${t.w}/${t.h}">
-        <img src="${esc(t.url)}" alt="${esc(t.name)}" data-tpl="${esc(t.id)}" draggable="false">
+        ${media(t)}
       </div>
     </div>
     <div class="panel">

@@ -7,7 +7,9 @@
 //    one by one, so for those the game tries .jpg and falls back to .png.
 //
 // Output is compact: { i: id, n: name, w, h, e: 'p' when it's a png / 'u' when unknown, p: [pack ids] }
-// The file gets rewritten after every query, so stopping it early still leaves a usable list.
+// The file gets rewritten as it goes, so stopping it early still leaves a usable list.
+//
+// --gifs only grabs the animated templates (imgflip serves those as mp4) into src/gifs.json: { i, n }
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const OUT = new URL('../src/templates.json', import.meta.url);
@@ -86,6 +88,27 @@ function parse(html) {
   let m;
   while ((m = re.exec(html))) out.push({ name: decode(m[1]).trim(), tw: +m[3], th: +m[4], key: m[5] });
   return out;
+}
+
+if (process.argv.includes('--gifs')) {
+  const gifs = new Map();
+  for (let page = 1; page < 1000; page++) {
+    const html = await get(`https://imgflip.com/gif-templates?page=${page}`);
+    const re = /<a title="([^"]*?) Meme" href="\/memetemplate\/[^"]+">[\s\S]*?src="\/\/i\.imgflip\.com\/2\/([a-z0-9]+)\.jpg"/g;
+    let m;
+    let n = 0;
+    while ((m = re.exec(html))) {
+      n++;
+      const name = decode(m[1]).trim();
+      if (!BLOCK.test(name) && !gifs.has(m[2])) gifs.set(m[2], { i: m[2], n: name });
+    }
+    if (!n) break;
+    process.stdout.write(`\rgif page ${page}: ${gifs.size}   `);
+    await wait(700);
+  }
+  writeFileSync(new URL('../src/gifs.json', import.meta.url), '[\n' + [...gifs.values()].map((t) => JSON.stringify(t)).join(',\n') + '\n]\n');
+  console.log(`\nwrote ${gifs.size} gif templates`);
+  process.exit(0);
 }
 
 // what an earlier run already worked out about file types

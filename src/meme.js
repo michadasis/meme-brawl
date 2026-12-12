@@ -1,7 +1,7 @@
 // A meme is a template id plus caption boxes. Positions are fractions of the image and text size is
 // a percent of its width, so the same meme looks identical at any size and in the exported PNG.
 import { TEXT_COLORS } from './config.js';
-import { template } from './templates.js';
+import { media, template } from './templates.js';
 import { el, esc } from './util.js';
 
 export { template };
@@ -38,7 +38,7 @@ const MISSING = { id: '', name: 'Missing template', url: '', w: 4, h: 3 };
 export function memeView(meme) {
   const t = template(meme.tpl) || MISSING;
   const node = el(`<div class="meme" style="--ar:${t.w / t.h};aspect-ratio:${t.w}/${t.h}">
-    <img src="${esc(t.url)}" alt="${esc(t.name)}" data-tpl="${esc(t.id)}" draggable="false" crossorigin="anonymous" loading="lazy">
+    ${media(t, t.video ? '' : 'loading="lazy"')}${t.video ? '<span class="gif-tag">GIF</span>' : ''}
     ${meme.boxes.filter((b) => b.text.trim()).map((b) => `<div class="mbox" style="${boxStyle(b)}"><div class="mtext${b.caps ? ' caps' : ''}">${esc(b.text)}</div></div>`).join('')}
   </div>`);
   watchSize(node);
