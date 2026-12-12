@@ -64,7 +64,13 @@ const GENERIC = ['reaction', 'face', 'happy', 'sad', 'angry', 'crying', 'laughin
 ];
 
 // keeps user uploaded stuff that's clearly not for a party game out of the list
-const BLOCK = /(^|[^a-z])(nsfw|porn|nude|naked|sex|sexy|hentai|rule ?34|boob|tits|dick|penis|cock|pussy|vagina|cum|horny|onlyfans|nigg|fag|retard|tranny|kys|kill yourself|suicide|rape|nazi|hitler|isis|9\/11|school shooting|shooter|gore|loli|furry porn)/i;
+const BLOCK = /(^|[^a-z])(nsfw|porn|nude|naked|sex|sexy|hentai|rule ?34|boob|tits|dick|penis|cock|pussy|vagina|cum|horny|onlyfans|nigg|fag|retard|tranny|kys|kill yourself|suicide|rape|nazi|hitler|isis|9\/11|school shooting|shooter|gore|loli|furry porn|white power|kkk|heil|swastika|1488|rapist|pedo)/i;
+// --spicy lets suggestive stuff through ("sexy", "horny jail") but still drops anything actually explicit or hateful
+const HARD_BLOCK = /(^|[^a-z])(nsfw|porn|nude|naked|sex|hentai|rule ?34|boob|tits|dick|penis|cock|pussy|vagina|cum|onlyfans|milf|nipple|nigg|fag|retard|tranny|kys|kill yourself|suicide|rape|nazi|hitler|isis|9\/11|school shooting|shooter|gore|loli|furry porn|xxx|strip ?club|stripper|white power|kkk|heil|swastika|1488|rapist|pedo)/i;
+const SPICY_QUERIES = ['thicc', 'gyatt', 'rizz', 'rizzler', 'simp', 'flirting', 'pickup line', 'down bad', 'horny jail', 'bonk', 'sexy', 'seductive',
+  'hottie', 'baddie', 'booty', 'bikini', 'swimsuit', 'beach body', 'twerk', 'zesty', 'freaky', 'nice 69',
+  'e girl', 'femboy', 'shirtless', 'make out', 'tinder', 'body count', 'situationship', 'sugar daddy',
+  'suggestive', 'lewd', 'thirsty', 'thirst trap', 'hot girl', 'hot guy', 'flirt', 'seduce'];
 
 const decode = (s) => s
   .replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
@@ -123,17 +129,19 @@ if (existsSync(OUT)) {
 // --resume picks up from the current templates.json instead of starting over,
 // --done <file> keeps a list of finished queries there so they get skipped next time
 const args = process.argv.slice(2);
-const RESUME = args.includes('--resume');
+const SPICY = args.includes('--spicy');
+const RESUME = args.includes('--resume') || SPICY;
 const DONE_FILE = args.includes('--done') ? args[args.indexOf('--done') + 1] : null;
 const doneQueries = new Set(DONE_FILE && existsSync(DONE_FILE) ? readFileSync(DONE_FILE, 'utf8').split('\n').filter(Boolean) : []);
 
 const found = new Map();
 const add = (it, pack, listed) => {
-  if (!it.tw || !it.th || BLOCK.test(it.name)) return false;
+  if (!it.tw || !it.th || (SPICY ? HARD_BLOCK : BLOCK).test(it.name)) return false;
   let t = found.get(it.key);
   const fresh = !t;
   if (!t) { t = { ...it, rank: found.size, packs: new Set(), listed }; found.set(it.key, t); }
-  if (pack) t.packs.add(pack);
+  // spicy searches also turn up plenty of normal popular memes, only what they newly find counts as spicy
+  if (pack && (pack !== 'spicy' || fresh)) t.packs.add(pack);
   return fresh;
 };
 
@@ -205,10 +213,12 @@ function save() {
 }
 save();
 
-const jobs = [
-  ...Object.entries(SEARCH).flatMap(([pack, qs]) => qs.map((q) => ({ q, pack }))),
-  ...GENERIC.map((q) => ({ q, pack: null })),
-].filter((j) => !doneQueries.has(j.q));
+const jobs = (SPICY
+  ? SPICY_QUERIES.map((q) => ({ q, pack: 'spicy' }))
+  : [
+    ...Object.entries(SEARCH).flatMap(([pack, qs]) => qs.map((q) => ({ q, pack }))),
+    ...GENERIC.map((q) => ({ q, pack: null })),
+  ]).filter((j) => !doneQueries.has(j.q));
 const total = jobs.length;
 let finished = 0;
 
