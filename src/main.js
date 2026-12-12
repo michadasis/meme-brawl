@@ -17,6 +17,9 @@ const app = $('#app');
 // the player id lives per tab so a reload can slot you back into the same seat
 let pid = sessionStorage.getItem('memebrawl.pid');
 if (!pid) { pid = uid(); sessionStorage.setItem('memebrawl.pid', pid); }
+// proves to the host that a returning pid is really you, the pid itself is visible to everyone in the room
+let seatKey = sessionStorage.getItem('memebrawl.key');
+if (!seatKey) { seatKey = uid(20); sessionStorage.setItem('memebrawl.key', seatKey); }
 
 const profile = {
   name: store('name', ''),
@@ -48,6 +51,8 @@ function receive(msg) {
     render();
   } else if (msg.t === 'error') {
     toast(msg.text || 'Something went wrong', 'bad');
+  } else if (msg.t === 'note') {
+    toast(msg.text);
   } else if (msg.t === 'closed') {
     endSession('The host closed the room.');
   } else if (msg.t === 'kicked') {
@@ -130,6 +135,7 @@ async function createRoom() {
         onMessage(cid, msg) {
           if (!game) return;
           if (msg.t === 'hello') {
+            if (cidToPid.has(cid)) return;
             const who = String(msg.pid || '').slice(0, 40);
             if (!who || who === pid) { net.drop(cid); return; }
             const res = game.join(who, msg);
@@ -180,6 +186,7 @@ async function createRoom() {
       },
     });
     session = { code, isHost: true, net, game };
+    sessionStorage.setItem('memebrawl.hosted', code);
     game.join(pid, profile, true);
     const bots = Math.min(8, +params.get('bots') || 0);
     if (bots) game.addBots(bots);
@@ -194,7 +201,8 @@ async function join(code, quiet = false) {
   try {
     const net = await joinRoom(code, { onMessage: receive, onClose: () => lostHost(code) });
     session = { code, isHost: false, net };
-    net.send({ t: 'hello', pid, name: profile.name, avatar: profile.avatar });
+    net.send({ t: 'hello', pid, key: seatKey, name: profile.name, avatar: profile.avatar });
+    sessionStorage.setItem('memebrawl.room', code);
     setUrl(code);
     return true;
   } catch (err) {
@@ -232,6 +240,7 @@ function endSession(message) {
   }
   session = null;
   state = null;
+  sessionStorage.removeItem('memebrawl.room');
   setUrl(null);
   render();
   if (message) toast(message, 'bad');
@@ -331,7 +340,7 @@ const SHOWCASE = [
 ];
 
 function homeScreen() {
-  const invite = cleanCode(params.get('r'));
+  const invite = cleanCode(new URLSearchParams(location.search).get('r'));
   const node = el(`<main class="screen home">
     <section class="hero">
       <div class="hero-copy">
@@ -559,6 +568,11 @@ function lobbyScreen() {
 
   return {
     el: node,
+    destroy() {
+      stopHold();
+      removeEventListener('pointerup', stopHold);
+      removeEventListener('pointercancel', stopHold);
+    },
     update(s) {
       const online = s.players.filter((p) => p.online);
       $('.count', node).textContent = `${online.length}/${LIMITS.players}`;
@@ -822,7 +836,8 @@ function ranked(players) {
   });
 }
 
-function rankRows(rows, breakdown = false) {
+// the round delta only makes sense mid game, the podium is about the totals
+function rankRows(rows, breakdown = false, delta = true) {
   return rows.map((p, i) => {
     const r = p.round || { meme: 0, buddy: 0, bonus: 0 };
     const lines = [['Meme points', r.meme], ['Meme buddy', r.buddy], ['Buddies bonus', r.bonus]].filter(([, n]) => n);
@@ -830,7 +845,7 @@ function rankRows(rows, breakdown = false) {
       <div class="rank-main">
         <span class="place">${p.place}</span>${avatarSvg(p.avatar)}
         <span class="pname">${esc(p.name)}</span>
-        ${roundTotal(p) ? `<span class="delta ${roundTotal(p) < 0 ? 'down' : ''}">${signed(roundTotal(p))}</span>` : ''}
+        ${delta && roundTotal(p) ? `<span class="delta ${roundTotal(p) < 0 ? 'down' : ''}">${signed(roundTotal(p))}</span>` : ''}
         <span class="score">${fmt(p.score)}</span>
       </div>
       ${breakdown && lines.length ? `<div class="rank-lines">${lines.map(([label, n]) => `<span>${label} <b class="${n < 0 ? 'down' : 'up'}">${signed(n)}</b></span>`).join('')}</div>` : ''}
@@ -920,7 +935,7 @@ function podiumScreen() {
         <div class="block p${[2, 1, 3][i]}"><span>${p.place}</span></div>
       </div>` : '<div class="stand blank"></div>').join('')}
     </div>
-    ${rows.length > 3 ? `<ol class="ranks rest">${rankRows(rows.slice(3))}</ol>` : ''}`}
+    ${rows.length > 3 ? `<ol class="ranks rest">${rankRows(rows.slice(3), false, false)}</ol>` : ''}`}
     <div class="podium-cta">
       ${isHost() ? '<button class="btn big primary" data-act="again">Back to the lobby</button>' : '<p class="waiting">The host can start another game<span class="dots"></span></p>'}
     </div>
@@ -1013,7 +1028,17 @@ document.addEventListener('click', (e) => {
     const m = music.toggle();
     $$('[data-act="music"]').forEach((b) => { b.innerHTML = m ? ICON.musicOff : ICON.music; });
   }
-  if (act === 'leave') endSession();
+  if (act === 'leave') {
+    const b = e.target.closest('[data-act]');
+    const others = session && session.isHost && state && state.players.some((p) => p.online && !p.bot && p.pid !== pid);
+    if (others && !b.classList.contains('armed')) {
+      b.classList.add('armed');
+      b.textContent = 'Close for everyone?';
+      setTimeout(() => { if (b.isConnected) { b.classList.remove('armed'); b.textContent = 'Close room'; } }, 3000);
+      return;
+    }
+    endSession();
+  }
   if (act === 'skip') send({ t: 'skip' });
 });
 
@@ -1047,9 +1072,28 @@ let lastSecond = -1;
   if (secs !== lastSecond) {
     lastSecond = secs;
     if (secs > 0 && secs <= 5 && state.phase === 'make' && !state.make?.done) sfx.tick();
-    if (secs > 0 && secs <= 3 && state.phase === 'vote' && !state.vote?.revealed) sfx.tick();
+    if (secs > 0 && secs <= 3 && state.phase === 'vote') sfx.tick();
   }
   screen?.tick?.(left);
 })();
 
+// the room lives in the host's tab, so warn before a reload or a closed tab kills it for everyone
+addEventListener('beforeunload', (e) => {
+  if (session && session.isHost && state && state.players.some((p) => p.online && !p.bot && p.pid !== pid)) e.preventDefault();
+});
+
 render();
+
+// a reload drops you out of the room, slot straight back in instead of making you hit Join again
+{
+  const code = cleanCode(params.get('r'));
+  if (code && code === sessionStorage.getItem('memebrawl.room') && profile.name) join(code);
+  else if (code && code === sessionStorage.getItem('memebrawl.hosted')) {
+    // that was your own room and it went away with the reload
+    setUrl(null);
+    sessionStorage.removeItem('memebrawl.hosted');
+    screen = null;
+    render();
+    setTimeout(() => toast('Your room closed when the page reloaded. Make a new one and send the link again.'), 300);
+  }
+}

@@ -35,6 +35,16 @@ export function watchSize(node) {
 
 const MISSING = { id: '', name: 'Missing template', url: '', w: 4, h: 3 };
 
+// the podium can have dozens of GIF memes, only the ones on screen get to play
+const onScreen = typeof IntersectionObserver !== 'undefined'
+  ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) e.target.play().catch(() => {});
+      else e.target.pause();
+    }
+  }, { rootMargin: '200px' })
+  : null;
+
 export function memeView(meme) {
   const t = template(meme.tpl) || MISSING;
   const node = el(`<div class="meme" style="--ar:${t.w / t.h};aspect-ratio:${t.w}/${t.h}">
@@ -42,6 +52,8 @@ export function memeView(meme) {
     ${meme.boxes.filter((b) => b.text.trim()).map((b) => `<div class="mbox" style="${boxStyle(b)}"><div class="mtext${b.caps ? ' caps' : ''}">${esc(b.text)}</div></div>`).join('')}
   </div>`);
   watchSize(node);
+  const video = t.video && node.querySelector('video');
+  if (video && onScreen) onScreen.observe(video);
   return node;
 }
 

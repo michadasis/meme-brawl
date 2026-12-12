@@ -241,6 +241,8 @@ export function createEditor({ meme, onChange }) {
       renderAll();
     },
     focusFirst() {
+      // don't yank someone out of the chat box
+      if (document.activeElement && document.activeElement.closest('.chat')) return;
       if (!matchMedia('(pointer: coarse)').matches) select(0, true);
     },
     destroy() { stopWatch(); },

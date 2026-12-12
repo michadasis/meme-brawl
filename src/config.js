@@ -63,6 +63,8 @@ export const GALLERY_MAX = 60;
 export const SCORES_TIME = 18000;
 // nothing to look at when nobody made a meme, so don't make people sit there
 export const EMPTY_SCORES_TIME = 6000;
+// when everyone but the host drops mid game, give them this long to come back (a reload, a flaky connection)
+export const ALONE_GRACE = 15000;
 // once everyone has rated, wait this long so people still get a second to hit Meme buddy
 export const NEXT_DELAY = 2500;
 

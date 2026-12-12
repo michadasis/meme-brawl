@@ -1,7 +1,7 @@
 // The host's copy of the game is the only real one. Guests send intents, the host checks them,
 // changes its state and pushes a fresh snapshot to everyone.
 import {
-  AUTO_START_PLAYERS, AUTO_START_TIME, BUDDY_BONUS, BUDDY_SHARE, CHAT, GALLERY_MAX, GIF_CHANCE, LIMITS, NEXT_DELAY,
+  ALONE_GRACE, AUTO_START_PLAYERS, AUTO_START_TIME, BUDDY_BONUS, BUDDY_SHARE, CHAT, GALLERY_MAX, GIF_CHANCE, LIMITS, NEXT_DELAY,
   EMPTY_SCORES_TIME, RATINGS, SCORES_TIME, SETTINGS, TOGGLES,
 } from './config.js';
 import { clamp, family, pick, randInt, shuffle } from './util.js';
@@ -55,6 +55,7 @@ export class Game {
     this.pushQueued = false;
     this.botTimers = new Set();
     this.buddyUsed = {};
+    this.kicked = new Set();
   }
 
   get relaxed() { return this.settings.mode === 'relaxed'; }
@@ -62,9 +63,13 @@ export class Game {
   /* ---------- players ---------- */
 
   join(pid, info, isHost = false) {
+    if (this.kicked.has(pid)) return { ok: false, reason: 'The host kicked you from this room.' };
     const existing = this.players.get(pid);
     if (existing) {
+      // player ids show up in every snapshot, so a seat also needs the secret key it was taken with
+      if (existing.key && existing.key !== info.key) return { ok: false, reason: "Someone's already sitting in that seat." };
       existing.online = true;
+      clearTimeout(this.aloneTimer);
       if (info.avatar) existing.avatar = cleanAvatar(info.avatar);
       this.push();
       return { ok: true };
@@ -81,6 +86,7 @@ export class Game {
       round: freshRound(),
       online: true,
       bot: !!info.bot,
+      key: typeof info.key === 'string' ? info.key.slice(0, 40) : '',
     });
     if (isHost) this.hostPid = pid;
     // someone turning up mid round still gets a template if there's time to use it
@@ -103,8 +109,23 @@ export class Game {
     if (!p) return;
     if (this.phase === 'lobby') this.players.delete(pid);
     else p.online = false;
+    if (this.checkAlone()) return;
     this.checkProgress();
     this.push();
+  }
+
+  // a game with one person left in it is just someone rating their own memes, so call it
+  checkAlone(now = false) {
+    clearTimeout(this.aloneTimer);
+    if (this.phase === 'lobby' || this.loading || this.onlineCount() >= 2) return false;
+    const end = () => {
+      if (this.phase === 'lobby' || this.onlineCount() >= 2) return;
+      this.send(this.hostPid, { t: 'note', text: 'Everyone else left, so the game ended. Back to the lobby.' });
+      this.toLobby();
+    };
+    if (now) { end(); return true; }
+    this.aloneTimer = setTimeout(end, ALONE_GRACE);
+    return false;
   }
 
   onlineCount() { return [...this.players.values()].filter((p) => p.online).length; }
@@ -147,8 +168,10 @@ export class Game {
       case 'kick': {
         if (!isHost || msg.pid === this.hostPid || !this.players.has(msg.pid)) return;
         this.send(msg.pid, { t: 'kicked' });
+        this.kicked.add(msg.pid);
         this.players.delete(msg.pid);
         this.drop(msg.pid);
+        if (this.checkAlone(true)) return;
         this.checkProgress();
         break;
       }
@@ -183,6 +206,8 @@ export class Game {
       case 'done': {
         if (this.phase !== 'make' || !this.make.assign[pid]) return;
         const meme = cleanMeme(msg.meme, this.make.assign[pid]);
+        // a done for a template that just got rerolled away, or with nothing written, doesn't count
+        if (msg.t === 'done' && !hasText(meme)) return;
         if (meme) this.make.drafts[pid] = meme;
         if (msg.t === 'done') {
           this.make.done[pid] = true;
@@ -191,7 +216,7 @@ export class Game {
         break;
       }
       case 'undone':
-        if (this.phase !== 'make') return;
+        if (this.phase !== 'make' || !this.make.assign[pid]) return;
         this.make.done[pid] = false;
         break;
       case 'vote': {
@@ -395,6 +420,7 @@ export class Game {
         this.push();
       });
     }
+    this.checkProgress();
     this.push();
   }
 
@@ -549,6 +575,7 @@ export class Game {
   }
 
   destroy() {
+    clearTimeout(this.aloneTimer);
     this.clearTimer();
     this.clearBots();
   }
