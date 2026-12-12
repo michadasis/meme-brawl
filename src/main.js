@@ -43,7 +43,7 @@ function receive(msg) {
     const prev = state;
     state = msg.s;
     for (const t of state.tpls || []) register(t);
-    deadline = state.endsIn == null ? 0 : performance.now() + state.endsIn;
+    syncClock(prev, state);
     react(prev, state);
     render();
   } else if (msg.t === 'error') {
@@ -1009,9 +1009,22 @@ document.addEventListener('click', (e) => {
   if (act === 'skip') send({ t: 'skip' });
 });
 
+// Every snapshot carries the time left, but network lag makes it wobble a little each time.
+// Only take it when it's a new timer or we've drifted noticeably, otherwise the bar jitters.
+let clockKey = '';
+function syncClock(prev, s) {
+  if (s.endsIn == null) { deadline = 0; clockKey = ''; return; }
+  const key = [s.phase, s.round, s.vote ? s.vote.idx : '', s.duration].join(':');
+  const fresh = performance.now() + s.endsIn;
+  if (key !== clockKey || !deadline || Math.abs(fresh - deadline) > 400) deadline = fresh;
+  clockKey = key;
+}
+
 const RING = 2 * Math.PI * 17;
 let lastSecond = -1;
-setInterval(() => {
+// runs every frame so the bar and ring move smoothly instead of in 100ms steps
+(function frame() {
+  requestAnimationFrame(frame);
   if (!state || !deadline) return;
   const left = Math.max(0, deadline - performance.now());
   const secs = Math.ceil(left / 1000);
@@ -1029,6 +1042,6 @@ setInterval(() => {
     if (secs > 0 && secs <= 3 && state.phase === 'vote' && !state.vote?.revealed) sfx.tick();
   }
   screen?.tick?.(left);
-}, 100);
+})();
 
 render();

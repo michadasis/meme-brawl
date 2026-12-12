@@ -61,7 +61,8 @@ export const CHAT = { keep: 40, length: 200, gap: 600 };
 export const GALLERY_MAX = 60;
 
 export const SCORES_TIME = 18000;
-export const NEXT_DELAY = 700;
+// once everyone has rated, wait this long so people still get a second to hit Meme buddy
+export const NEXT_DELAY = 2500;
 
 // fill / outline pairs for caption text
 export const TEXT_COLORS = [
