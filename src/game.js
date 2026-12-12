@@ -1,7 +1,10 @@
 // The host's copy of the game is the only real one. Guests send intents, the host checks them,
 // changes its state and pushes a fresh snapshot to everyone.
-import { BUDDY, LIMITS, RATINGS, REVEAL_TIME, SCORES_TIME, SETTINGS } from './config.js';
-import { clamp, pick, randInt, shuffle } from './util.js';
+import {
+  AUTO_START_PLAYERS, AUTO_START_TIME, BUDDY_BONUS, BUDDY_SHARE, CHAT, GALLERY_MAX, GIF_CHANCE, LIMITS, NEXT_DELAY,
+  RATINGS, SCORES_TIME, SETTINGS, TOGGLES,
+} from './config.js';
+import { clamp, family, pick, randInt, shuffle } from './util.js';
 import { randomAvatar, cleanAvatar } from './avatars.js';
 import { BOT_NAMES, botCaption } from './bots.js';
 import { DEFAULT_PACKS, cleanPacks, loadPool } from './packs.js';
@@ -27,6 +30,8 @@ export function cleanMeme(raw, tplId) {
 
 export const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.name) || 'Anon';
 
+const freshRound = () => ({ meme: 0, buddy: 0, bonus: 0 });
+
 export class Game {
   // send(pid, msg) delivers to one player, drop(pid) cuts a guest's connection
   constructor({ code, send, drop }) {
@@ -37,10 +42,13 @@ export class Game {
     this.players = new Map();
     this.settings = Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v.def]));
     this.settings.packs = DEFAULT_PACKS.slice();
+    for (const [k, t] of Object.entries(TOGGLES)) this.settings[k] = t.def;
     this.phase = 'lobby';
     this.round = 0;
     this.used = new Set();
     this.history = [];
+    this.chat = [];
+    this.chatSeq = 0;
     this.timer = 0;
     this.deadline = 0;
     this.duration = 0;
@@ -49,24 +57,28 @@ export class Game {
     this.buddyUsed = {};
   }
 
+  get relaxed() { return this.settings.mode === 'relaxed'; }
+
   /* ---------- players ---------- */
 
   join(pid, info, isHost = false) {
     const existing = this.players.get(pid);
     if (existing) {
       existing.online = true;
-      if (info.name) existing.name = cleanName(info.name);
       if (info.avatar) existing.avatar = cleanAvatar(info.avatar);
       this.push();
       return { ok: true };
     }
     if (this.onlineCount() >= LIMITS.players) return { ok: false, reason: 'That room is full.' };
+    if (this.phase !== 'lobby' && !this.settings.lateJoin && !info.bot) {
+      return { ok: false, reason: "That game already started and the host isn't letting people join mid-game." };
+    }
     this.players.set(pid, {
       pid,
       name: this.uniqueName(cleanName(info.name)),
       avatar: cleanAvatar(info.avatar),
       score: 0,
-      delta: 0,
+      round: freshRound(),
       online: true,
       bot: !!info.bot,
     });
@@ -105,6 +117,9 @@ export class Game {
     }
   }
 
+  // names and captions go through the swear filter when family friendly mode is on
+  clean(s) { return this.settings.family ? family(s) : s; }
+
   /* ---------- messages ---------- */
 
   handle(pid, msg) {
@@ -114,9 +129,15 @@ export class Game {
 
     switch (msg.t) {
       case 'settings':
-        if (!isHost || this.phase !== 'lobby') return;
+        if (!isHost || this.phase !== 'lobby' || !msg.settings) return;
         for (const [k, def] of Object.entries(SETTINGS)) {
-          if (k in msg.settings && def.options.includes(msg.settings[k])) this.settings[k] = msg.settings[k];
+          if (!(k in msg.settings)) continue;
+          const v = msg.settings[k];
+          const ok = def.options ? def.options.includes(v) : Number.isInteger(v) && v >= def.min && v <= def.max;
+          if (ok) this.settings[k] = v;
+        }
+        for (const k of Object.keys(TOGGLES)) {
+          if (typeof msg.settings[k] === 'boolean') this.settings[k] = msg.settings[k];
         }
         if ('packs' in msg.settings) {
           const packs = cleanPacks(msg.settings.packs);
@@ -131,13 +152,22 @@ export class Game {
         this.checkProgress();
         break;
       }
+      case 'chat': {
+        const text = String(msg.text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT.length);
+        const now = Date.now();
+        if (!text || now - (p.lastChat || 0) < CHAT.gap) return;
+        p.lastChat = now;
+        this.chat.push({ n: ++this.chatSeq, pid, text });
+        if (this.chat.length > CHAT.keep) this.chat.shift();
+        break;
+      }
       case 'start':
         if (!isHost || this.phase !== 'lobby' || this.onlineCount() < 2 || this.loading) return;
         this.startGame();
         return;
       case 'skip':
-        if (!isHost || !this.timer) return;
-        this.fire();
+        if (!isHost) return;
+        this.advance();
         return;
       case 'again':
         if (!isHost || this.phase !== 'podium') return;
@@ -165,7 +195,7 @@ export class Game {
         this.make.done[pid] = false;
         break;
       case 'vote': {
-        if (this.phase !== 'vote' || this.vote.revealed) return;
+        if (this.phase !== 'vote') return;
         const entry = this.vote.entries[this.vote.idx];
         const r = msg.rating;
         if (entry.author === pid || !Number.isInteger(r) || r < 0 || r >= RATINGS.length) return;
@@ -174,10 +204,10 @@ export class Game {
         break;
       }
       case 'buddy': {
-        if (this.phase !== 'vote' || this.vote.revealed) return;
+        if (this.phase !== 'vote' || this.settings.noBuddy || this.relaxed) return;
         const entry = this.vote.entries[this.vote.idx];
         if (entry.author === pid) return;
-        // one buddy per round, but you can take it back while this meme is still up
+        // one buddy per round, but you can take it back while that meme is still up
         if (this.vote.buddies.has(pid)) { this.vote.buddies.delete(pid); delete this.buddyUsed[pid]; break; }
         if (pid in this.buddyUsed) return;
         this.buddyUsed[pid] = this.vote.idx;
@@ -215,6 +245,14 @@ export class Game {
     this.onTimer = null;
   }
 
+  // the host's Skip / Next button. With "host decides" on there's no timer while rating, so this is the only way on.
+  advance() {
+    if (this.phase === 'lobby') return;
+    if (this.phase === 'vote') { this.clearTimer(); this.finishMeme(); return; }
+    if (this.phase === 'scores') { this.clearTimer(); this.afterScores(); return; }
+    if (this.timer) this.fire();
+  }
+
   clearBots() {
     for (const t of this.botTimers) clearTimeout(t);
     this.botTimers.clear();
@@ -231,31 +269,21 @@ export class Game {
     this.phase = 'lobby';
     this.round = 0;
     for (const [pid, p] of this.players) {
-      p.delta = 0;
+      p.round = freshRound();
       if (!p.online) this.players.delete(pid);
     }
     this.push();
   }
 
-  startRound(n) {
-    this.clearBots();
-    this.round = n;
-    this.phase = 'make';
-    this.make = { assign: {}, rerolls: {}, drafts: {}, done: {}, same: null };
-    this.buddyUsed = {};
-    if (this.settings.mode === 'same') this.make.same = this.freshTemplate().id;
-    for (const p of this.players.values()) p.delta = 0;
-    for (const p of this.online()) this.assign(p.pid);
-    this.setTimer(this.settings.makeTime * 1000, () => this.endMake());
-    this.push();
-  }
-
   // the host downloads the picked packs right before the game starts, everyone sees a loading state meanwhile
   async startGame() {
+    this.clearTimer();
     this.loading = true;
     this.push();
     try {
-      this.pool = await loadPool(this.settings.packs);
+      const { stills, gifs } = await loadPool(this.settings.packs, this.settings.gifs);
+      this.pool = stills;
+      this.gifPool = gifs;
     } catch {
       this.loading = false;
       this.send(this.hostPid, { t: 'error', text: "Couldn't load the meme packs. Check your connection and try again." });
@@ -266,22 +294,45 @@ export class Game {
     if (this.phase !== 'lobby' || this.onlineCount() < 2) { this.push(); return; }
     this.history = [];
     this.used.clear();
-    for (const pl of this.players.values()) { pl.score = 0; pl.delta = 0; }
+    for (const pl of this.players.values()) { pl.score = 0; pl.round = freshRound(); }
     this.startRound(1);
   }
 
+  startRound(n) {
+    this.clearBots();
+    this.round = n;
+    this.phase = 'make';
+    this.make = { assign: {}, rerolls: {}, drafts: {}, done: {}, same: null };
+    this.buddyUsed = {};
+    if (this.settings.mode === 'same') this.make.same = this.freshTemplate().id;
+    for (const p of this.players.values()) p.round = freshRound();
+    for (const p of this.online()) this.assign(p.pid);
+    this.setTimer(this.settings.makeTime * 1000, () => this.endMake());
+    this.push();
+  }
+
   freshTemplate() {
+    const useGif = this.settings.gifs && this.gifPool && this.gifPool.length && (Math.random() < GIF_CHANCE || !this.pool.length);
+    const pool = useGif ? this.gifPool : this.pool;
     const inUse = new Set(Object.values(this.make.assign));
     // try a handful of random picks first, cheaper than filtering a pool of thousands every time
     for (let i = 0; i < 30; i++) {
-      const id = pick(this.pool);
+      const id = pick(pool);
       if (!this.used.has(id) && !inUse.has(id)) return template(id);
     }
-    let left = this.pool.filter((id) => !this.used.has(id) && !inUse.has(id));
+    let left = pool.filter((id) => !this.used.has(id) && !inUse.has(id));
     // small packs run dry in long games, so start reusing ones from earlier rounds, then anything
-    if (!left.length) left = this.pool.filter((id) => !inUse.has(id));
-    if (!left.length) left = this.pool;
+    if (!left.length) left = pool.filter((id) => !inUse.has(id));
+    if (!left.length) left = pool;
     return template(pick(left));
+  }
+
+  // with auto start on, a countdown runs in the lobby whenever there are enough people
+  checkAutoStart() {
+    if (this.phase !== 'lobby' || this.loading) return;
+    const ready = this.settings.autoStart && this.onlineCount() >= AUTO_START_PLAYERS;
+    if (ready && !this.timer) this.setTimer(AUTO_START_TIME, () => this.startGame());
+    else if (!ready && this.timer) this.clearTimer();
   }
 
   assign(pid, reroll = false) {
@@ -308,7 +359,9 @@ export class Game {
     for (const [pid, tplId] of Object.entries(this.make.assign)) {
       this.used.add(tplId);
       const meme = this.make.drafts[pid];
-      if (this.players.has(pid) && hasText(meme)) entries.push({ author: pid, meme });
+      if (!this.players.has(pid) || !hasText(meme)) continue;
+      if (this.settings.family) meme.boxes.forEach((b) => { b.text = family(b.text); });
+      entries.push({ author: pid, meme });
     }
     this.make = null;
     if (!entries.length) { this.showScores(true); return; }
@@ -324,17 +377,16 @@ export class Game {
     this.phase = 'vote';
     v.votes = {};
     v.buddies = new Set();
-    v.revealed = false;
-    v.points = 0;
     const entry = v.entries[v.idx];
-    this.setTimer(this.settings.voteTime * 1000, () => this.reveal());
+    if (this.settings.leader) this.clearTimer();
+    else this.setTimer(this.settings.voteTime * 1000, () => this.finishMeme());
     for (const p of this.online()) {
       if (!p.bot || p.pid === entry.author) continue;
       this.botLater(1500 + randInt(5000), () => {
-        if (this.phase !== 'vote' || this.vote.revealed || this.vote.entries[this.vote.idx] !== entry) return;
+        if (this.phase !== 'vote' || this.vote.entries[this.vote.idx] !== entry) return;
         // bots are a little generous
         this.vote.votes[p.pid] = [0, 1, 1, 2, 2, 2][randInt(6)];
-        if (!(p.pid in this.buddyUsed) && randInt(4) === 0) {
+        if (!this.settings.noBuddy && !this.relaxed && !(p.pid in this.buddyUsed) && randInt(4) === 0) {
           this.buddyUsed[p.pid] = this.vote.idx;
           this.vote.buddies.add(p.pid);
         }
@@ -342,7 +394,6 @@ export class Game {
         this.push();
       });
     }
-    if (!this.voters(entry).length) { this.reveal(); return; }
     this.push();
   }
 
@@ -350,30 +401,27 @@ export class Game {
     return this.online().filter((p) => p.pid !== entry.author);
   }
 
-  reveal() {
+  // scores one meme and moves straight on. Who made what only comes out on the round results.
+  finishMeme() {
     const v = this.vote;
     const entry = v.entries[v.idx];
-    let pts = 0;
-    let net = 0;
-    for (const r of Object.values(v.votes)) {
-      pts += RATINGS[r].pts;
-      if (RATINGS[r].key === 'like') net++;
-      if (RATINGS[r].key === 'dislike') net--;
-    }
-    v.points = pts;
-    v.revealed = true;
-    // buddies ride on whether the room liked it more than it hated it
-    v.buddyPts = net > 0 ? BUDDY : net < 0 ? -BUDDY : 0;
+    let rated = 0;
+    for (const r of Object.values(v.votes)) rated += RATINGS[r].pts;
+    const bonus = v.buddies.size * BUDDY_BONUS;
+    const total = this.relaxed ? 0 : rated + bonus;
+    // buddies get a cut of whatever the meme ended up with, so a flop costs them too
+    const buddyPts = Math.round(total * BUDDY_SHARE);
     const author = this.players.get(entry.author);
-    if (author) {
-      author.score += pts;
-      author.delta += pts;
+    if (author && !this.relaxed) {
+      author.score += total;
+      author.round.meme += rated;
+      author.round.bonus += bonus;
     }
     for (const id of v.buddies) {
       const b = this.players.get(id);
-      if (!b) continue;
-      b.score += v.buddyPts;
-      b.delta += v.buddyPts;
+      if (!b || this.relaxed) continue;
+      b.score += buddyPts;
+      b.round.buddy += buddyPts;
     }
     this.history.push({
       round: this.round,
@@ -381,20 +429,25 @@ export class Game {
       name: author ? author.name : 'Someone',
       avatar: author ? author.avatar : null,
       meme: entry.meme,
-      points: pts,
+      points: total,
       buddies: [...v.buddies],
+      tally: RATINGS.map((_, i) => Object.values(v.votes).filter((r) => r === i).length),
     });
-    this.setTimer(REVEAL_TIME, () => this.nextMeme());
-    this.push();
+    this.nextMeme();
   }
 
   showScores(empty = false) {
     this.clearBots();
     this.phase = 'scores';
     this.emptyRound = empty;
-    const last = this.round >= this.settings.rounds;
-    this.setTimer(SCORES_TIME, () => (last ? this.podium() : this.startRound(this.round + 1)));
+    if (this.settings.leader) this.clearTimer();
+    else this.setTimer(SCORES_TIME, () => this.afterScores());
     this.push();
+  }
+
+  afterScores() {
+    if (this.round >= this.settings.rounds) this.podium();
+    else this.startRound(this.round + 1);
   }
 
   podium() {
@@ -409,16 +462,17 @@ export class Game {
       const waiting = this.online().filter((p) => this.make.assign[p.pid] && !this.make.done[p.pid]);
       const anyone = this.online().some((p) => this.make.assign[p.pid]);
       if (anyone && !waiting.length && this.timer) this.setTimer(1200, () => this.endMake());
-    } else if (this.phase === 'vote' && !this.vote.revealed) {
+    } else if (this.phase === 'vote' && this.settings.dynamicVote && !this.settings.leader) {
       const entry = this.vote.entries[this.vote.idx];
       const left = this.voters(entry).filter((p) => !(p.pid in this.vote.votes));
-      if (!left.length && this.timer) this.setTimer(700, () => this.reveal());
+      if (!left.length && this.timer && this.deadline - Date.now() > NEXT_DELAY) this.setTimer(NEXT_DELAY, () => this.finishMeme());
     }
   }
 
   /* ---------- snapshots ---------- */
 
   push() {
+    this.checkAutoStart();
     if (this.pushQueued) return;
     this.pushQueued = true;
     queueMicrotask(() => {
@@ -448,10 +502,11 @@ export class Game {
       endsIn: this.timer ? Math.max(0, this.deadline - now) : null,
       duration: this.duration,
       players: [...this.players.values()].map((p) => ({
-        pid: p.pid, name: p.name, avatar: p.avatar, score: p.score, delta: p.delta, online: p.online, bot: p.bot,
+        pid: p.pid, name: this.clean(p.name), avatar: p.avatar, score: p.score, round: p.round, online: p.online, bot: p.bot,
         done: this.phase === 'make' && this.make ? !!this.make.done[p.pid] : false,
         making: this.phase === 'make' && this.make ? !!this.make.assign[p.pid] : false,
       })),
+      chat: this.chat.map((c) => ({ ...c, text: this.clean(c.text) })),
     };
     if (this.phase === 'make' && this.make) {
       s.make = {
@@ -472,23 +527,17 @@ export class Game {
         mine: entry.author === pid,
         voted: Object.keys(v.votes),
         myVote: v.votes[pid] ?? null,
-        revealed: v.revealed,
         buddy: v.buddies.has(pid),
         buddyUsed: pid in this.buddyUsed && !v.buddies.has(pid),
-        buddies: [...v.buddies],
       };
-      if (v.revealed) {
-        s.vote.author = entry.author;
-        s.vote.points = v.points;
-        s.vote.buddyPts = v.buddyPts;
-        s.vote.tally = RATINGS.map((_, i) => Object.values(v.votes).filter((r) => r === i).length);
-      }
     }
     if (this.phase === 'scores') {
       s.emptyRound = !!this.emptyRound;
-      s.recap = this.history.filter((h) => h.round === this.round);
+      s.recap = this.history.filter((h) => h.round === this.round).sort((a, b) => b.points - a.points);
     }
-    if (this.phase === 'podium') s.gallery = this.history;
+    // best to worst, capped so a 100 round game still fits in one message
+    if (this.phase === 'podium') s.gallery = this.history.slice().sort((a, b) => b.points - a.points).slice(0, GALLERY_MAX);
+    for (const h of s.recap || s.gallery || []) h.name = this.clean(h.name);
     // guests don't have the template list, so send along every template this snapshot mentions
     const ids = new Set();
     if (s.make && s.make.tpl) ids.add(s.make.tpl);

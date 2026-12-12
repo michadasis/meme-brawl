@@ -11,32 +11,56 @@ export const NET = {
 };
 
 export const LIMITS = {
-  players: 10,
+  players: 15,
   boxes: 6,
   text: 120,
   name: 16,
 };
 
 export const SETTINGS = {
-  mode: { options: ['mixed', 'same'], def: 'mixed' },
-  rounds: { options: [1, 2, 3, 4, 5], def: 3 },
+  mode: { options: ['normal', 'same', 'relaxed'], def: 'normal' },
+  rounds: { min: 1, max: 100, def: 3 },
   makeTime: { options: [45, 60, 90, 120], def: 90 },
-  rerolls: { options: [0, 1, 2, 3], def: 2 },
+  rerolls: { min: 0, max: 50, def: 5 },
   voteTime: { options: [10, 15, 20], def: 15 },
 };
 
+// on/off rules the host can flip in the lobby
+export const TOGGLES = {
+  family: { def: false, title: 'Family friendly mode', desc: 'Swear words get blanked out in memes, chat and names.' },
+  leader: { def: false, title: 'Host decides when to continue', desc: 'No timer while rating or on the results, the host moves things along.' },
+  autoStart: { def: false, title: 'Start the game automatically', desc: 'The game starts by itself 10 seconds after there are enough players in the room.' },
+  lateJoin: { def: true, title: 'Allow joining while the game is in progress', desc: 'People can jump in while a game is going.' },
+  dynamicVote: { def: true, title: 'Dynamic voting time', desc: 'Jump to the next meme as soon as everyone has voted.' },
+  noBuddy: { def: false, title: 'Disable Meme Buddy', desc: 'Nobody can back a meme for bonus points.' },
+  gifs: { def: false, title: 'GIF memes', desc: 'Animated templates show up too. Can take longer to load on a slow connection.' },
+};
+
+export const AUTO_START_TIME = 10000;
+export const AUTO_START_PLAYERS = 2;
+
+// how often a template is a GIF when GIF memes are on
+export const GIF_CHANCE = 0.25;
+
 // what a rating is worth to the meme's author
 export const RATINGS = [
-  { key: 'dislike', label: 'Dislike', pts: -50 },
+  { key: 'dislike', label: 'Dislike', pts: -1000 },
   { key: 'mid', label: 'Mid', pts: 0 },
-  { key: 'like', label: 'Like', pts: 100 },
+  { key: 'like', label: 'Like', pts: 1000 },
 ];
 
-// backing someone else's meme: win this if it lands, lose it if it flops. once per round.
-export const BUDDY = 100;
+// backing someone else's meme gets you this share of whatever it ends up with, good or bad. once per round.
+export const BUDDY_SHARE = 0.5;
+// and the meme's maker gets a little something for every buddy it pulls
+export const BUDDY_BONUS = 10;
 
-export const REVEAL_TIME = 5500;
-export const SCORES_TIME = 14000;
+export const CHAT = { keep: 40, length: 200, gap: 600 };
+
+// the podium only sends this many of the game's memes, a 100 round game would be way too much for one message
+export const GALLERY_MAX = 60;
+
+export const SCORES_TIME = 18000;
+export const NEXT_DELAY = 700;
 
 // fill / outline pairs for caption text
 export const TEXT_COLORS = [

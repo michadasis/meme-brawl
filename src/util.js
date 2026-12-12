@@ -59,3 +59,7 @@ export function store(key, fallback) {
 export function save(key, value) {
   try { localStorage.setItem('memebrawl.' + key, JSON.stringify(value)); } catch { /* private mode */ }
 }
+
+// family friendly mode: blanks out the usual suspects, keeps the first letter so it still reads as a joke
+const SWEARS = new RegExp(`(?<!\\p{L})((?:fuck|shit|bitch|bastard|cunt|dick|cock|pussy|asshole|arsehole|piss|wank|twat|slut|whore|porn|nigg|fag|retard|motherfuck|γαμ|μαλακ|πουτ|σκατ|αρχιδ)\\p{L}*|(?:ass|arse|damn|crap|sex|sexy|wtf|stfu|gtfo))(?!\\p{L})`, 'giu');
+export const family = (s) => String(s).replace(SWEARS, (w) => w[0] + '*'.repeat(Math.max(1, w.length - 1)));
