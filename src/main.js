@@ -864,11 +864,7 @@ function voteScreen() {
       <div class="rate-btns">${RATINGS.map((r, i) => `
         <button class="rate-btn ${r.key}" data-rate="${i}">${RATE_ICON[r.key]}<span>${r.label}</span><kbd>${i + 1}</kbd></button>`).join('')}
       </div>
-      ${noBuddy ? '' : `<button class="buddy-btn" data-act="buddy">
-        <span class="buddy-ico">${ICON.buddy}</span>
-        <span class="buddy-txt"><b>Meme buddy</b><small></small></span>
-        <kbd>B</kbd>
-      </button>`}`;
+      ${noBuddy ? '' : `<button class="buddy-btn" data-act="buddy">${ICON.buddy}<span>Meme buddy</span><kbd>B</kbd></button>`}`;
   }
   // 1 2 3 to rate and B for buddy, so people on a laptop don't have to aim
   const onKey = (e) => {
@@ -903,11 +899,11 @@ function voteScreen() {
       if (bb) {
         bb.classList.toggle('on', vv.buddy);
         bb.disabled = vv.buddyUsed;
-        $('small', bb).textContent = vv.buddy
-          ? "You're its buddy. Tap again to take it back."
+        bb.title = vv.buddy
+          ? 'Tap again to take it back'
           : vv.buddyUsed
             ? 'Already used this round'
-            : 'Back it and get half of what it scores';
+            : 'Back this meme and get half of what it scores. Once per round.';
       }
       $('.faces', node).innerHTML = vv.voted.map((id) => {
         const p = playerById(id);
