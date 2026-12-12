@@ -8,9 +8,23 @@ import { ICON } from './icons.js';
 
 const MIN_W = 0.12;
 
+let probeEl = null;
+function measurer() {
+  if (!probeEl) {
+    probeEl = document.createElement('div');
+    probeEl.className = 'mtext';
+    probeEl.setAttribute('aria-hidden', 'true');
+    probeEl.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;';
+    document.body.append(probeEl);
+  }
+  return probeEl;
+}
+
 export function createEditor({ meme, onChange }) {
   const t = template(meme.tpl);
   const boxes = meme.boxes.map((b) => ({ ...b }));
+  // the size the player picked; the box shrinks below it when the text gets long, and grows back to it
+  const base = boxes.map((b) => b.size);
   let sel = 0;
   let locked = false;
 
@@ -67,8 +81,30 @@ export function createEditor({ meme, onChange }) {
     const b = boxes[i];
     const n = $(`.mbox[data-i="${i}"]`, stage);
     if (!n) return;
-    n.replaceWith(boxNode(b, i));
+    const next = boxNode(b, i);
+    n.replaceWith(next);
+    fit(i, next);
   }
+
+  // long captions get smaller instead of turning into a wall of text over the whole meme.
+  // Measured on a hidden copy outside the stage: the stage is a CSS size container and Chrome hands back
+  // stale sizes for things inside it while it's laying out.
+  function fit(i, node) {
+    const b = boxes[i];
+    const W = stage.clientWidth;
+    const maxH = stage.clientHeight * 0.34;
+    if (!W || !maxH || !b.text.trim()) return;
+    const probe = measurer();
+    probe.style.width = (b.w * W) + 'px';
+    probe.style.textTransform = b.caps ? 'uppercase' : 'none';
+    probe.textContent = b.text;
+    let size = base[i];
+    const tall = (sz) => { probe.style.fontSize = (sz * W / 100) + 'px'; return probe.offsetHeight > maxH; };
+    while (size > 3.5 && tall(size)) size = +(size - 0.5).toFixed(1);
+    b.size = size;
+    node.style.setProperty('--size', size);
+  }
+
 
   function refreshRow(i) {
     const n = $(`.row[data-i="${i}"]`, rows);
@@ -117,11 +153,12 @@ export function createEditor({ meme, onChange }) {
     select(i);
     switch (btn.dataset.act) {
       case 'color': b.color = (b.color + 1) % TEXT_COLORS.length; break;
-      case 'smaller': b.size = clamp(+(b.size - 1).toFixed(1), 3, 16); break;
-      case 'bigger': b.size = clamp(+(b.size + 1).toFixed(1), 3, 16); break;
+      case 'smaller': b.size = base[i] = clamp(+(b.size - 1).toFixed(1), 3, 16); break;
+      case 'bigger': b.size = base[i] = clamp(+(b.size + 1).toFixed(1), 3, 16); break;
       case 'caps': b.caps = !b.caps; break;
       case 'del':
         boxes.splice(i, 1);
+        base.splice(i, 1);
         sel = clamp(sel, 0, boxes.length - 1);
         renderAll();
         changed();
@@ -137,6 +174,7 @@ export function createEditor({ meme, onChange }) {
     // drop new boxes down the middle so they don't stack exactly on top of each other
     const y = clamp(0.3 + (boxes.length % 4) * 0.12, 0, 0.85);
     boxes.push({ x: 0.15, y, w: 0.7, text: '', size: 7, color: 0, caps: true });
+    base.push(7);
     sel = boxes.length - 1;
     renderAll();
     select(sel, true);
@@ -182,8 +220,9 @@ export function createEditor({ meme, onChange }) {
   });
   const endDrag = () => {
     if (!drag) return;
-    const { i, moved } = drag;
+    const { i, moved, mode, node } = drag;
     drag = null;
+    if (moved && mode !== 'move') fit(i, node);
     if (moved) changed();
     else if (!matchMedia('(pointer: coarse)').matches || !boxes[i].text) select(i, true);
   };
