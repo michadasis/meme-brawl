@@ -424,6 +424,9 @@ input::placeholder { color: var(--faint); }
 .next { margin: 16px 0 0; text-align: center; font-size: 14px; }
 .next b { font-family: var(--mono); color: var(--text); }
 .recap .card-title { margin-bottom: 14px; }
+.no-memes { display: grid; gap: 6px; place-content: center; text-align: center; min-height: 260px; padding: 28px; border: 1px dashed var(--edge-2); border-radius: 18px; }
+.no-memes b { font-family: var(--display); font-size: 28px; font-weight: 400; }
+.no-memes span { color: var(--muted); }
 .recap-grid, .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; align-items: start; }
 
 .gcard { margin: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r); animation: pop 0.4s var(--spring) both; animation-delay: calc(var(--i) * 50ms); transition: transform 0.2s var(--ease), border-color 0.2s; }
@@ -452,6 +455,8 @@ input::placeholder { color: var(--faint); }
 .block.p3 { height: 78px; }
 @keyframes grow { from { transform: scaleY(0); } }
 .rest { max-width: 520px; margin: 24px auto 0; }
+.winner.flat { margin: 14vh 0 10px; }
+.no-winner { text-align: center; color: var(--muted); }
 .podium-cta { display: flex; justify-content: center; margin: 32px 0 12px; }
 .gallery { margin-top: 44px; }
 

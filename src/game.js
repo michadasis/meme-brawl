@@ -2,7 +2,7 @@
 // changes its state and pushes a fresh snapshot to everyone.
 import {
   AUTO_START_PLAYERS, AUTO_START_TIME, BUDDY_BONUS, BUDDY_SHARE, CHAT, GALLERY_MAX, GIF_CHANCE, LIMITS, NEXT_DELAY,
-  RATINGS, SCORES_TIME, SETTINGS, TOGGLES,
+  EMPTY_SCORES_TIME, RATINGS, SCORES_TIME, SETTINGS, TOGGLES,
 } from './config.js';
 import { clamp, family, pick, randInt, shuffle } from './util.js';
 import { randomAvatar, cleanAvatar } from './avatars.js';
@@ -442,7 +442,7 @@ export class Game {
     this.phase = 'scores';
     this.emptyRound = empty;
     if (this.settings.leader) this.clearTimer();
-    else this.setTimer(SCORES_TIME, () => this.afterScores());
+    else this.setTimer(empty ? EMPTY_SCORES_TIME : SCORES_TIME, () => this.afterScores());
     this.push();
   }
 

@@ -69,6 +69,8 @@ function react(prev, s) {
       sfx.reveal();
       const buddy = !s.settings.noBuddy && s.settings.mode !== 'relaxed';
       splash("Time's up!", buddy ? 'Like it, mid it or hate it. One meme buddy per round.' : 'Like it, mid it or hate it.');
+    } else if (s.phase === 'scores' && was === 'make' && s.emptyRound) {
+      splash("Time's up!", 'Nobody made a meme this round');
     } else if (s.phase === 'podium') {
       sfx.win();
       splash('Final results', '');
@@ -847,8 +849,10 @@ function scoresScreen() {
     ${topbar(`<span class="pill">Round ${s.round} of ${s.settings.rounds}</span>${leader ? '' : clock()}${hostSkip(leader ? nextLabel : 'Skip')}`)}
     <div class="scores-grid${relaxed ? ' relaxed' : ''}">
       <section class="recap">
-        <h2 class="card-title">${s.emptyRound ? 'Nobody wrote anything. Bold.' : 'This round'}</h2>
-        <div class="recap-grid"></div>
+        ${s.emptyRound ? `<div class="no-memes">
+          <b>Nobody made a meme.</b>
+          <span>Bold strategy. No points for anyone this round.</span>
+        </div>` : '<h2 class="card-title">This round</h2><div class="recap-grid"></div>'}
       </section>
       ${relaxed ? '' : `<section class="card board">
         <h2 class="card-title">Leaderboard</h2>
@@ -858,7 +862,7 @@ function scoresScreen() {
     <p class="next muted">${leader ? (isHost() ? `Hit <b>${nextLabel}</b> up top when everyone's done looking` : 'Waiting for the host to move on<span class="dots"></span>') : `${nextLabel} in <b data-timer></b>s`}</p>
   </main>`);
   const grid = $('.recap-grid', node);
-  recap.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
+  if (grid) recap.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
   node.addEventListener('click', (e) => onSave(e, recap));
   return { el: node };
 }
@@ -900,10 +904,14 @@ function podiumScreen() {
   const winners = rows.filter((p) => p.place === 1);
   const order = [top[1], top[0], top[2]];
   const gallery = s.gallery || [];
+  // a whole game without a single meme has no winner, so skip the stands
+  const none = !gallery.length;
+  const title = none ? 'Nobody made a single meme' : relaxed ? "That's a wrap" : winners.length > 1 ? "It's a tie" : `${esc(winners[0]?.name || 'Nobody')} wins`;
   const node = el(`<main class="screen podium">
     ${topbar()}
-    <h1 class="winner">${relaxed ? "That's a wrap" : winners.length > 1 ? "It's a tie" : `${esc(winners[0]?.name || 'Nobody')} wins`}</h1>
-    ${relaxed ? '' : `<div class="stands">
+    <h1 class="winner${none ? ' flat' : ''}">${title}</h1>
+    ${none ? '<p class="no-winner">No memes, no winner. Maybe write something next time.</p>' : ''}
+    ${relaxed || none ? '' : `<div class="stands">
       ${order.map((p, i) => p ? `<div class="stand s${p.place}">
         ${p.place === 1 ? `<span class="crown">${ICON.crown}</span>` : ''}
         ${avatarSvg(p.avatar)}
@@ -923,7 +931,7 @@ function podiumScreen() {
   </main>`);
 
   const grid = $('.grid', node);
-  gallery.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
+  if (grid) gallery.forEach((g, i) => grid.append(memeCard(g, i, !relaxed)));
   node.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="again"]')) send({ t: 'again' });
     onSave(e, gallery);
