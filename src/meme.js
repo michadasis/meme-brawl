@@ -1,11 +1,10 @@
 // A meme is a template id plus caption boxes. Positions are fractions of the image and text size is
 // a percent of its width, so the same meme looks identical at any size and in the exported PNG.
-import TEMPLATES from './templates.json';
 import { TEXT_COLORS } from './config.js';
+import { template } from './templates.js';
 import { el, esc } from './util.js';
 
-const BY_ID = new Map(TEMPLATES.map((t) => [t.id, t]));
-export const template = (id) => BY_ID.get(id);
+export { template };
 
 export const LINE_HEIGHT = 1.08;
 export const STROKE = 0.14;
@@ -34,10 +33,12 @@ export function watchSize(node) {
   return () => sizer && sizer.unobserve(node);
 }
 
+const MISSING = { id: '', name: 'Missing template', url: '', w: 4, h: 3 };
+
 export function memeView(meme) {
-  const t = template(meme.tpl);
+  const t = template(meme.tpl) || MISSING;
   const node = el(`<div class="meme" style="--ar:${t.w / t.h};aspect-ratio:${t.w}/${t.h}">
-    <img src="${esc(t.url)}" alt="${esc(t.name)}" draggable="false" crossorigin="anonymous">
+    <img src="${esc(t.url)}" alt="${esc(t.name)}" data-tpl="${esc(t.id)}" draggable="false" crossorigin="anonymous" loading="lazy">
     ${meme.boxes.filter((b) => b.text.trim()).map((b) => `<div class="mbox" style="${boxStyle(b)}"><div class="mtext${b.caps ? ' caps' : ''}">${esc(b.text)}</div></div>`).join('')}
   </div>`);
   watchSize(node);
@@ -81,7 +82,13 @@ function wrap(ctx, text, max) {
 
 export async function renderMeme(meme, maxW = 1000) {
   const t = template(meme.tpl);
-  const [img] = await Promise.all([loadImage(t.url), document.fonts.load('40px Anton').catch(() => {})]);
+  const img = await loadImage(t.url).catch(() => {
+    if (!t.alt) throw new Error('image failed');
+    t.url = t.alt;
+    t.alt = null;
+    return loadImage(t.url);
+  });
+  await document.fonts.load('40px Anton').catch(() => {});
   const W = Math.min(maxW, img.naturalWidth || t.w);
   const H = Math.round(W * (img.naturalHeight || t.h) / (img.naturalWidth || t.w));
   const canvas = document.createElement('canvas');

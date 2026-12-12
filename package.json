@@ -5,9 +5,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev": "node scripts/build-packs.mjs && vite",
+    "build": "node scripts/build-packs.mjs && vite build",
+    "preview": "vite preview",
+    "packs": "node scripts/build-packs.mjs",
+    "fetch-templates": "node scripts/fetch-templates.mjs"
   },
   "engines": {
     "node": ">=20"

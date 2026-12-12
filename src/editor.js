@@ -16,7 +16,7 @@ export function createEditor({ meme, onChange }) {
   const root = el(`<div class="editor">
     <div class="stage-wrap">
       <div class="meme editing" style="--ar:${t.w / t.h};aspect-ratio:${t.w}/${t.h}">
-        <img src="${esc(t.url)}" alt="${esc(t.name)}" draggable="false">
+        <img src="${esc(t.url)}" alt="${esc(t.name)}" data-tpl="${esc(t.id)}" draggable="false">
       </div>
     </div>
     <div class="panel">

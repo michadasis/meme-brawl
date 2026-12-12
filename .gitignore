@@ -2,3 +2,5 @@ node_modules/
 dist/
 .vercel/
 .DS_Store
+public/packs/
+src/pack-meta.json
