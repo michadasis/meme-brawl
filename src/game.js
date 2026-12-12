@@ -2,13 +2,13 @@
 // changes its state and pushes a fresh snapshot to everyone.
 import {
   ALONE_GRACE, AUTO_START_PLAYERS, AUTO_START_TIME, BUDDY_BONUS, BUDDY_SHARE, CHAT, GALLERY_MAX, GIF_CHANCE, LIMITS, NEXT_DELAY,
-  EMPTY_SCORES_TIME, RATINGS, SCORES_TIME, SETTINGS, TOGGLES,
+  EMPTY_SCORES_TIME, RATINGS, RESTORE_WAIT, SCORES_TIME, SETTINGS, TOGGLES,
 } from './config.js';
 import { clamp, family, pick, randInt, shuffle } from './util.js';
 import { randomAvatar, cleanAvatar } from './avatars.js';
 import { BOT_NAMES, botCaption } from './bots.js';
 import { DEFAULT_PACKS, cleanPacks, loadPool } from './packs.js';
-import { template, wire } from './templates.js';
+import { register, template, wire } from './templates.js';
 
 export function hasText(meme) {
   return !!meme && Array.isArray(meme.boxes) && meme.boxes.some((b) => b.text.trim());
@@ -70,6 +70,7 @@ export class Game {
       if (existing.key && existing.key !== info.key) return { ok: false, reason: "Someone's already sitting in that seat." };
       existing.online = true;
       clearTimeout(this.aloneTimer);
+      this.missing?.delete(pid);
       if (info.avatar) existing.avatar = cleanAvatar(info.avatar);
       this.push();
       return { ok: true };
@@ -212,7 +213,7 @@ export class Game {
         if (msg.t === 'done') {
           this.make.done[pid] = true;
           this.checkProgress();
-        } else return; // drafts don't change anything anyone else can see
+        } else { this.changed?.(); return; } // drafts don't change anything anyone else can see
         break;
       }
       case 'undone':
@@ -368,16 +369,20 @@ export class Game {
     if (!reroll) this.make.rerolls[pid] = this.make.same ? 0 : this.settings.rerolls;
     this.make.done[pid] = false;
 
+    this.botMake(pid);
+  }
+
+  botMake(pid) {
     const p = this.players.get(pid);
-    if (p && p.bot) {
-      this.botLater(3000 + randInt(Math.min(12000, this.settings.makeTime * 500)), () => {
-        if (this.phase !== 'make' || this.make.assign[pid] !== tpl.id) return;
-        this.make.drafts[pid] = botCaption(tpl);
-        this.make.done[pid] = true;
-        this.checkProgress();
-        this.push();
-      });
-    }
+    const tplId = this.make.assign[pid];
+    if (!p || !p.bot || !tplId) return;
+    this.botLater(3000 + randInt(Math.min(12000, this.settings.makeTime * 500)), () => {
+      if (this.phase !== 'make' || this.make.assign[pid] !== tplId) return;
+      this.make.drafts[pid] = botCaption(template(tplId));
+      this.make.done[pid] = true;
+      this.checkProgress();
+      this.push();
+    });
   }
 
   endMake() {
@@ -406,8 +411,15 @@ export class Game {
     const entry = v.entries[v.idx];
     if (this.settings.leader) this.clearTimer();
     else this.setTimer(this.settings.voteTime * 1000, () => this.finishMeme());
+    this.botVotes();
+    this.checkProgress();
+    this.push();
+  }
+
+  botVotes() {
+    const entry = this.vote.entries[this.vote.idx];
     for (const p of this.online()) {
-      if (!p.bot || p.pid === entry.author) continue;
+      if (!p.bot || p.pid === entry.author || p.pid in this.vote.votes) continue;
       this.botLater(1500 + randInt(5000), () => {
         if (this.phase !== 'vote' || this.vote.entries[this.vote.idx] !== entry) return;
         // bots are a little generous
@@ -420,8 +432,6 @@ export class Game {
         this.push();
       });
     }
-    this.checkProgress();
-    this.push();
   }
 
   voters(entry) {
@@ -500,6 +510,7 @@ export class Game {
 
   push() {
     this.checkAutoStart();
+    this.changed?.();
     if (this.pushQueued) return;
     this.pushQueued = true;
     queueMicrotask(() => {
@@ -574,7 +585,69 @@ export class Game {
     return s;
   }
 
+  /* ---------- surviving a host reload ---------- */
+
+  // everything needed to pick the game back up. The pool isn't in here, the packs just get loaded again.
+  save() {
+    const ids = new Set();
+    if (this.make) { Object.values(this.make.assign).forEach((id) => ids.add(id)); if (this.make.same) ids.add(this.make.same); }
+    if (this.vote) this.vote.entries.forEach((e) => ids.add(e.meme.tpl));
+    this.history.forEach((h) => ids.add(h.meme.tpl));
+    return {
+      v: 1,
+      at: Date.now(),
+      code: this.code,
+      hostPid: this.hostPid,
+      settings: this.settings,
+      phase: this.phase,
+      round: this.round,
+      players: [...this.players.values()].map(({ lastChat, ...p }) => p),
+      history: this.history,
+      chat: this.chat,
+      chatSeq: this.chatSeq,
+      used: [...this.used].slice(-5000),
+      kicked: [...this.kicked],
+      buddyUsed: this.buddyUsed,
+      emptyRound: !!this.emptyRound,
+      make: this.make || null,
+      vote: this.vote ? { ...this.vote, buddies: [...(this.vote.buddies || [])] } : null,
+      timeLeft: this.timer && this.phase !== 'lobby' ? Math.max(0, this.deadline - Date.now()) : null,
+      duration: this.duration,
+      tpls: [...ids].map(wire).filter(Boolean),
+    };
+  }
+
+  restore(d, pool) {
+    for (const t of d.tpls || []) register(t);
+    Object.assign(this, {
+      hostPid: d.hostPid, settings: d.settings, phase: d.phase, round: d.round, history: d.history || [],
+      chat: d.chat || [], chatSeq: d.chatSeq || 0, buddyUsed: d.buddyUsed || {}, emptyRound: d.emptyRound,
+      make: d.make, used: new Set(d.used || []), kicked: new Set(d.kicked || []),
+    });
+    this.vote = d.vote ? { ...d.vote, buddies: new Set(d.vote.buddies) } : null;
+    this.players = new Map(d.players.map((p) => [p.pid, p]));
+    if (pool) { this.pool = pool.stills; this.gifPool = pool.gifs; }
+
+    // guests are still marked online, they get a while to reconnect before they count as gone
+    this.missing = new Set(d.players.filter((p) => p.online && !p.bot && p.pid !== d.hostPid).map((p) => p.pid));
+    this.missingTimer = setTimeout(() => {
+      for (const pid of this.missing) this.leave(pid);
+      this.missing.clear();
+    }, RESTORE_WAIT);
+
+    // the clock stood still while the host was gone
+    const next = { make: () => this.endMake(), vote: () => this.finishMeme(), scores: () => this.afterScores() }[this.phase];
+    if (next && d.timeLeft != null) {
+      this.setTimer(Math.max(d.timeLeft, 5000), next);
+      this.duration = Math.max(d.duration || 0, this.duration);
+    }
+    if (this.phase === 'make') for (const pid of Object.keys(this.make.assign)) if (!this.make.done[pid]) this.botMake(pid);
+    if (this.phase === 'vote') this.botVotes();
+    this.push();
+  }
+
   destroy() {
+    clearTimeout(this.missingTimer);
     clearTimeout(this.aloneTimer);
     this.clearTimer();
     this.clearBots();

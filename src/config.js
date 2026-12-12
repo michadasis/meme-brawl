@@ -65,6 +65,8 @@ export const SCORES_TIME = 18000;
 export const EMPTY_SCORES_TIME = 6000;
 // when everyone but the host drops mid game, give them this long to come back (a reload, a flaky connection)
 export const ALONE_GRACE = 15000;
+// after the host reloads, guests get this long to find their way back before they count as gone
+export const RESTORE_WAIT = 30000;
 // once everyone has rated, wait this long so people still get a second to hit Meme buddy
 export const NEXT_DELAY = 2500;
 

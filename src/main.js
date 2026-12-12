@@ -6,7 +6,7 @@ import { avatarSvg, cleanAvatar, PARTS, randomAvatar } from './avatars.js';
 import { createEditor } from './editor.js';
 import { defaultBoxes, downloadMeme, memeView } from './meme.js';
 import { ICON } from './icons.js';
-import { PACKS, gifCount, packSize } from './packs.js';
+import { PACKS, gifCount, loadPool, packSize } from './packs.js';
 import { register, template } from './templates.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
@@ -122,10 +122,46 @@ function toast(text, kind = '') {
 
 /* ---------------- rooms ---------------- */
 
-async function createRoom() {
-  showLoading('Setting up your room');
-  for (let tries = 0; tries < 4; tries++) {
-    const code = roomCode();
+// The whole game lives in the host's tab. It keeps a copy in sessionStorage, which survives a reload
+// (not a closed tab), so a host who refreshes gets the same room back and everyone reconnects to it.
+const SAVE_KEY = 'memebrawl.hostState';
+const RESTORE_MAX = 3 * 60 * 1000;
+let saveTimer = 0;
+
+function saveHost() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!session || !session.game || session.closing) return;
+  try { sessionStorage.setItem(SAVE_KEY, JSON.stringify(session.game.save())); } catch { /* full or private mode, no big deal */ }
+}
+function saveSoon() { if (!saveTimer) saveTimer = setTimeout(saveHost, 1000); }
+// a quiet lobby doesn't change for minutes, keep the timestamp fresh anyway
+setInterval(() => { if (session && session.game) saveSoon(); }, 10000);
+
+function savedRoom() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(SAVE_KEY));
+    return d && d.v === 1 && Date.now() - d.at < RESTORE_MAX ? d : null;
+  } catch { return null; }
+}
+
+async function createRoom(saved = null) {
+  showLoading(saved ? 'Bringing your room back' : 'Setting up your room');
+  // mid game the host needs the packs again for the rounds still to come
+  let pool = null;
+  if (saved && saved.phase !== 'lobby' && saved.phase !== 'podium') {
+    try {
+      const s = saved.settings;
+      pool = await loadPool(s.packs, s.gifs, s.spicy);
+      if (!pool.stills.length && !pool.gifs.length) throw new Error('empty');
+    } catch {
+      sessionStorage.removeItem(SAVE_KEY);
+      endSession("Couldn't load the meme packs to bring your room back. Check your connection.");
+      return;
+    }
+  }
+  for (let tries = 0; tries < (saved ? 10 : 4); tries++) {
+    const code = saved ? saved.code : roomCode();
     const pidToCid = new Map();
     const cidToPid = new Map();
     let game = null;
@@ -166,7 +202,12 @@ async function createRoom() {
         },
       });
     } catch (err) {
-      if (err && err.type === 'unavailable-id') continue;
+      if (err && err.type === 'unavailable-id') {
+        // the broker can take a moment to let go of the old tab's id
+        if (saved) await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      if (saved) sessionStorage.removeItem(SAVE_KEY);
       endSession(describeNetError(err));
       return;
     }
@@ -187,10 +228,19 @@ async function createRoom() {
     });
     session = { code, isHost: true, net, game };
     sessionStorage.setItem('memebrawl.hosted', code);
+    if (saved) game.restore(saved, pool);
     game.join(pid, profile, true);
-    const bots = Math.min(8, +params.get('bots') || 0);
+    const bots = saved ? 0 : Math.min(8, +params.get('bots') || 0);
     if (bots) game.addBots(bots);
+    game.changed = saveSoon;
+    saveHost();
     setUrl(code);
+    if (saved) setTimeout(() => toast('Room restored. Everyone should pop back in in a sec.'), 300);
+    return;
+  }
+  if (saved) {
+    sessionStorage.removeItem(SAVE_KEY);
+    endSession("Couldn't get your room back. Is it still open in another tab?");
     return;
   }
   endSession("Couldn't get a free room code, try again.");
@@ -216,9 +266,11 @@ async function lostHost(code) {
   if (!session || session.code !== code || session.closing) return;
   session = { code, isHost: false, net: { send() {}, close() {} }, reconnecting: true };
   state = null;
-  showLoading('Lost the host, reconnecting');
-  for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 1500));
+  showLoading('Lost the host, hang on, they might be reloading');
+  // a host reload takes a few seconds, so keep knocking for a while before giving up
+  const until = Date.now() + 35000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2000));
     if (!session || !session.reconnecting) return;
     if (await join(code, true)) return;
   }
@@ -230,6 +282,9 @@ function endSession(message) {
     const { net, game } = session;
     session.closing = true;
     if (game) {
+      clearTimeout(saveTimer);
+      sessionStorage.removeItem(SAVE_KEY);
+      sessionStorage.removeItem('memebrawl.hosted');
       // let guests know right away instead of them sitting through reconnect attempts
       game.broadcast({ t: 'closed' });
       game.destroy();
@@ -247,6 +302,7 @@ function endSession(message) {
 }
 
 addEventListener('pagehide', () => {
+  if (session && session.game) saveHost();
   if (session) { session.closing = true; try { session.net.close(); } catch { /* fine */ } }
 });
 
@@ -1087,7 +1143,10 @@ render();
 // a reload drops you out of the room, slot straight back in instead of making you hit Join again
 {
   const code = cleanCode(params.get('r'));
-  if (code && code === sessionStorage.getItem('memebrawl.room') && profile.name) join(code);
+  const saved = savedRoom();
+  if (!saved || saved.code !== code) sessionStorage.removeItem(SAVE_KEY);
+  if (code && saved && saved.code === code) createRoom(saved);
+  else if (code && code === sessionStorage.getItem('memebrawl.room') && profile.name) join(code);
   else if (code && code === sessionStorage.getItem('memebrawl.hosted')) {
     // that was your own room and it went away with the reload
     setUrl(null);
