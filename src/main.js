@@ -6,6 +6,8 @@ import { avatarSvg, cleanAvatar, PARTS, randomAvatar } from './avatars.js';
 import { createEditor } from './editor.js';
 import { defaultBoxes, downloadMeme, memeView } from './meme.js';
 import { ICON } from './icons.js';
+import { PACKS, packSize } from './packs.js';
+import { register } from './templates.js';
 import { sfx } from './sfx.js';
 import { $, $$, cleanCode, debounce, el, esc, params, roomCode, save, store, uid } from './util.js';
 
@@ -39,9 +41,12 @@ function receive(msg) {
   if (msg.t === 'state') {
     const prev = state;
     state = msg.s;
+    for (const t of state.tpls || []) register(t);
     deadline = state.endsIn == null ? 0 : performance.now() + state.endsIn;
     react(prev, state);
     render();
+  } else if (msg.t === 'error') {
+    toast(msg.text || 'Something went wrong', 'bad');
   } else if (msg.t === 'closed') {
     endSession('The host closed the room.');
   } else if (msg.t === 'kicked') {
@@ -290,17 +295,24 @@ function hostSkip(label = 'Skip') {
 
 /* ---------- home ---------- */
 
+// the home page shows these before any pack is loaded, so they carry their own template info
+[
+  { id: '30b1gx', name: 'Drake Hotline Bling', w: 1200, h: 1200, url: 'https://i.imgflip.com/30b1gx.jpg' },
+  { id: '1ur9b0', name: 'Distracted Boyfriend', w: 1200, h: 800, url: 'https://i.imgflip.com/1ur9b0.jpg' },
+  { id: 'gk5el', name: 'Hide the Pain Harold', w: 480, h: 601, url: 'https://i.imgflip.com/gk5el.jpg' },
+].forEach(register);
+
 const SHOWCASE = [
-  { tpl: '181913649', boxes: [
+  { tpl: '30b1gx', boxes: [
     { x: 0.52, y: 0.17, w: 0.45, text: 'Reading the rules', size: 6.5, color: 1, caps: false },
     { x: 0.52, y: 0.66, w: 0.45, text: 'Learning them by losing', size: 6.5, color: 1, caps: false },
   ] },
-  { tpl: '112126428', boxes: [
+  { tpl: '1ur9b0', boxes: [
     { x: 0.08, y: 0.62, w: 0.36, text: 'one more round', size: 6, color: 0, caps: true },
     { x: 0.42, y: 0.3, w: 0.3, text: 'me at 2am', size: 6, color: 0, caps: true },
     { x: 0.7, y: 0.52, w: 0.28, text: 'sleep', size: 6, color: 0, caps: true },
   ] },
-  { tpl: '27813981', boxes: [
+  { tpl: 'gk5el', boxes: [
     { x: 0.03, y: 0.03, w: 0.94, text: 'your meme gets 4 dislikes', size: 8, color: 0, caps: true },
     { x: 0.03, y: 0.8, w: 0.94, text: 'your buddy still backed it', size: 8, color: 0, caps: true },
   ] },
@@ -440,17 +452,35 @@ function lobbyScreen() {
           <div class="settings"></div>
         </section>
       </div>
-      <section class="card players-card">
-        <h2 class="card-title">Players <span class="count"></span></h2>
-        <ul class="players"></ul>
-      </section>
+      <div class="lobby-main">
+        <section class="card players-card">
+          <h2 class="card-title">Players <span class="count"></span></h2>
+          <ul class="players"></ul>
+        </section>
+        <section class="card packs-card">
+          <h2 class="card-title">Meme packs <span class="pack-total"></span></h2>
+          <div class="packs"></div>
+        </section>
+      </div>
     </div>
     <div class="lobby-cta"></div>
   </main>`);
 
   node.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act], [data-set]');
+    const t = e.target.closest('[data-act], [data-set], [data-pack]');
     if (!t) return;
+    if (t.dataset.pack) {
+      if (!isHost()) return;
+      const id = t.dataset.pack;
+      let packs = state.settings.packs.filter((p) => p !== 'all');
+      if (id === 'all') packs = ['all'];
+      else if (packs.includes(id)) packs = packs.filter((p) => p !== id);
+      else packs.push(id);
+      if (!packs.length) { toast('Keep at least one pack on'); return; }
+      sfx.click();
+      send({ t: 'settings', settings: { packs } });
+      return;
+    }
     if (t.dataset.set) {
       if (!isHost()) return;
       sfx.click();
@@ -494,14 +524,27 @@ function lobbyScreen() {
         </div>`;
       }).join('');
 
+      const chosen = new Set(s.settings.packs);
+      // packs overlap, so with more than one picked this is an upper bound
+      const ids = chosen.has('all') ? ['all'] : s.settings.packs;
+      const total = ids.reduce((n, id) => n + packSize(id), 0);
+      $('.pack-total', node).textContent = `${ids.length > 1 ? 'up to ' : ''}${total.toLocaleString()} templates`;
+      $('.packs', node).innerHTML = PACKS.filter((p) => packSize(p.id)).map((p) => `
+        <button class="pack${chosen.has(p.id) ? ' on' : ''}${p.id === 'all' ? ' everything' : ''}" data-pack="${p.id}" ${isHost() ? '' : 'disabled'}>
+          <span class="pack-top"><b>${esc(p.name)}</b><span class="pack-n">${packSize(p.id).toLocaleString()}</span></span>
+          <span class="pack-blurb">${esc(p.blurb)}</span>
+        </button>`).join('');
+
       const cta = $('.lobby-cta', node);
       if (isHost()) {
         const enough = online.length >= 2;
-        cta.innerHTML = `<p class="muted">${enough ? `${online.length} players in. Everyone here?` : 'Waiting for at least one more person'}${enough ? '' : '<span class="dots"></span>'}</p>
+        cta.innerHTML = s.loading
+          ? `<p class="muted">Loading meme packs<span class="dots"></span></p><button class="btn big primary" disabled>Starting</button>`
+          : `<p class="muted">${enough ? `${online.length} players in. Everyone here?` : 'Waiting for at least one more person'}${enough ? '' : '<span class="dots"></span>'}</p>
           <button class="btn big primary" data-act="start" ${enough ? '' : 'disabled'}>Start game</button>`;
       } else {
         const host = playerById(s.host);
-        cta.innerHTML = `<p class="waiting">Waiting for ${esc(host ? host.name : 'the host')} to start<span class="dots"></span></p>`;
+        cta.innerHTML = `<p class="waiting">${s.loading ? 'Loading meme packs' : `Waiting for ${esc(host ? host.name : 'the host')} to start`}<span class="dots"></span></p>`;
       }
     },
   };

@@ -1,10 +1,11 @@
 // The host's copy of the game is the only real one. Guests send intents, the host checks them,
 // changes its state and pushes a fresh snapshot to everyone.
-import TEMPLATES from './templates.json';
 import { BUDDY, LIMITS, RATINGS, REVEAL_TIME, SCORES_TIME, SETTINGS } from './config.js';
 import { clamp, pick, randInt, shuffle } from './util.js';
 import { randomAvatar, cleanAvatar } from './avatars.js';
 import { BOT_NAMES, botCaption } from './bots.js';
+import { DEFAULT_PACKS, cleanPacks, loadPool } from './packs.js';
+import { template, wire } from './templates.js';
 
 export function hasText(meme) {
   return !!meme && Array.isArray(meme.boxes) && meme.boxes.some((b) => b.text.trim());
@@ -35,6 +36,7 @@ export class Game {
     this.hostPid = null;
     this.players = new Map();
     this.settings = Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v.def]));
+    this.settings.packs = DEFAULT_PACKS.slice();
     this.phase = 'lobby';
     this.round = 0;
     this.used = new Set();
@@ -116,6 +118,10 @@ export class Game {
         for (const [k, def] of Object.entries(SETTINGS)) {
           if (k in msg.settings && def.options.includes(msg.settings[k])) this.settings[k] = msg.settings[k];
         }
+        if ('packs' in msg.settings) {
+          const packs = cleanPacks(msg.settings.packs);
+          if (packs) this.settings.packs = packs;
+        }
         break;
       case 'kick': {
         if (!isHost || msg.pid === this.hostPid || !this.players.has(msg.pid)) return;
@@ -126,11 +132,8 @@ export class Game {
         break;
       }
       case 'start':
-        if (!isHost || this.phase !== 'lobby' || this.onlineCount() < 2) return;
-        this.history = [];
-        this.used.clear();
-        for (const pl of this.players.values()) { pl.score = 0; pl.delta = 0; }
-        this.startRound(1);
+        if (!isHost || this.phase !== 'lobby' || this.onlineCount() < 2 || this.loading) return;
+        this.startGame();
         return;
       case 'skip':
         if (!isHost || !this.timer) return;
@@ -247,15 +250,42 @@ export class Game {
     this.push();
   }
 
+  // the host downloads the picked packs right before the game starts, everyone sees a loading state meanwhile
+  async startGame() {
+    this.loading = true;
+    this.push();
+    try {
+      this.pool = await loadPool(this.settings.packs);
+    } catch {
+      this.loading = false;
+      this.send(this.hostPid, { t: 'error', text: "Couldn't load the meme packs. Check your connection and try again." });
+      this.push();
+      return;
+    }
+    this.loading = false;
+    if (this.phase !== 'lobby' || this.onlineCount() < 2) { this.push(); return; }
+    this.history = [];
+    this.used.clear();
+    for (const pl of this.players.values()) { pl.score = 0; pl.delta = 0; }
+    this.startRound(1);
+  }
+
   freshTemplate() {
-    const taken = new Set([...this.used, ...Object.values(this.make.assign)]);
-    let pool = TEMPLATES.filter((t) => !taken.has(t.id));
-    if (!pool.length) { this.used.clear(); pool = TEMPLATES; }
-    return pick(pool);
+    const inUse = new Set(Object.values(this.make.assign));
+    // try a handful of random picks first, cheaper than filtering a pool of thousands every time
+    for (let i = 0; i < 30; i++) {
+      const id = pick(this.pool);
+      if (!this.used.has(id) && !inUse.has(id)) return template(id);
+    }
+    let left = this.pool.filter((id) => !this.used.has(id) && !inUse.has(id));
+    // small packs run dry in long games, so start reusing ones from earlier rounds, then anything
+    if (!left.length) left = this.pool.filter((id) => !inUse.has(id));
+    if (!left.length) left = this.pool;
+    return template(pick(left));
   }
 
   assign(pid, reroll = false) {
-    const tpl = this.make.same ? TEMPLATES.find((t) => t.id === this.make.same) : this.freshTemplate();
+    const tpl = this.make.same ? template(this.make.same) : this.freshTemplate();
     this.make.assign[pid] = tpl.id;
     this.make.drafts[pid] = null;
     if (!reroll) this.make.rerolls[pid] = this.make.same ? 0 : this.settings.rerolls;
@@ -412,6 +442,7 @@ export class Game {
       phase: this.phase,
       you: pid,
       host: this.hostPid,
+      loading: !!this.loading,
       settings: this.settings,
       round: this.round,
       endsIn: this.timer ? Math.max(0, this.deadline - now) : null,
@@ -458,6 +489,12 @@ export class Game {
       s.recap = this.history.filter((h) => h.round === this.round);
     }
     if (this.phase === 'podium') s.gallery = this.history;
+    // guests don't have the template list, so send along every template this snapshot mentions
+    const ids = new Set();
+    if (s.make && s.make.tpl) ids.add(s.make.tpl);
+    if (s.vote) ids.add(s.vote.meme.tpl);
+    for (const h of s.recap || s.gallery || []) ids.add(h.meme.tpl);
+    s.tpls = [...ids].map(wire).filter(Boolean);
     return s;
   }
 
