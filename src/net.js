@@ -12,8 +12,11 @@ const TABS = params.get('net') === 'tabs';
 // A TURN relay gets around that. /api/ice hands out credentials for one, and if it's not set up
 // or slow to answer the game goes ahead with plain STUN.
 let relays = null;
+let relaysAt = 0;
 function loadRelays() {
-  if (!relays) {
+  // the credentials last 6 hours, a tab left open all day needs fresh ones
+  if (!relays || Date.now() - relaysAt > 60 * 60 * 1000) {
+    relaysAt = Date.now();
     const ask = fetch('/api/ice')
       .then((r) => (r.ok ? r.json() : { iceServers: [] }))
       .then((d) => (Array.isArray(d.iceServers) ? d.iceServers : []));
@@ -24,7 +27,11 @@ function loadRelays() {
 }
 if (!TABS) loadRelays();
 
-const peerOpts = async () => ({ config: { iceServers: [...NET.iceServers, ...(await loadRelays())] }, debug: 0 });
+// the relay list comes with its own STUN server, and browsers get slow with more than a handful of servers
+const peerOpts = async () => {
+  const extra = await loadRelays();
+  return { config: { iceServers: extra.length ? extra : NET.iceServers }, debug: 0 };
+};
 
 // Wraps a raw transport with pings so dead connections get noticed. WebRTC close events
 // are unreliable when a phone just locks its screen.

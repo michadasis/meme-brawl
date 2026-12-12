@@ -25,8 +25,10 @@ export default async function handler(req, res) {
     if (!r.ok) throw new Error('cloudflare said ' + r.status);
     const data = await r.json();
     const list = Array.isArray(data.iceServers) ? data.iceServers : data.iceServers ? [data.iceServers] : [];
-    // port 53 gets blocked by most browsers anyway, leave those out
-    const servers = list.map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => !/:53(\?|$)/.test(u)) })).filter((s) => s.urls.length);
+    // Cloudflare lists every port it has. Browsers get slow past a few urls, so keep the ones that matter:
+    // plain STUN, TURN over udp and tcp, and TURN over TLS on 443 for networks that only let https out
+    const keep = /^(stun:[^?]*:3478|turn:[^?]*:3478\?transport=(udp|tcp)|turns:[^?]*:443\?transport=tcp)$/;
+    const servers = list.map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => keep.test(u)) })).filter((s) => s.urls.length);
     cached = { at: Date.now(), servers };
     return res.status(200).json({ iceServers: servers });
   } catch (err) {

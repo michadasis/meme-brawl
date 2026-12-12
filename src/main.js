@@ -871,7 +871,7 @@ function voteScreen() {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, [contenteditable]')) return;
     const n = ['1', '2', '3'].indexOf(e.key);
     if (n >= 0) $(`[data-rate="${n}"]`, node)?.click();
-    else if (e.key.toLowerCase() === 'b') $('.buddy-btn', node)?.click();
+    else if ((e.key || '').toLowerCase() === 'b') $('.buddy-btn', node)?.click();
   };
   addEventListener('keydown', onKey);
   node.addEventListener('click', (e) => {

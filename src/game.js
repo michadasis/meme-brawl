@@ -67,7 +67,7 @@ export class Game {
     const existing = this.players.get(pid);
     if (existing) {
       // player ids show up in every snapshot, so a seat also needs the secret key it was taken with
-      if (existing.key && existing.key !== info.key) return { ok: false, reason: "Someone's already sitting in that seat." };
+      if ((existing.key && existing.key !== info.key) || existing.bot !== !!info.bot) return { ok: false, reason: "Someone's already sitting in that seat." };
       existing.online = true;
       clearTimeout(this.aloneTimer);
       this.missing?.delete(pid);
@@ -421,7 +421,7 @@ export class Game {
     for (const p of this.online()) {
       if (!p.bot || p.pid === entry.author || p.pid in this.vote.votes) continue;
       this.botLater(1500 + randInt(5000), () => {
-        if (this.phase !== 'vote' || this.vote.entries[this.vote.idx] !== entry) return;
+        if (this.phase !== 'vote' || this.vote.entries[this.vote.idx] !== entry || !this.players.has(p.pid)) return;
         // bots are a little generous
         this.vote.votes[p.pid] = [0, 1, 1, 2, 2, 2][randInt(6)];
         if (!this.settings.noBuddy && !this.relaxed && !(p.pid in this.buddyUsed) && randInt(4) === 0) {
