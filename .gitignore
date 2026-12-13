@@ -4,3 +4,6 @@ dist/
 .DS_Store
 public/packs/
 src/pack-meta.json
+
+# test screenshots
+/*.png
