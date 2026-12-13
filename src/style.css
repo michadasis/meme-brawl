@@ -128,6 +128,10 @@ button { cursor: pointer; }
 .icon-btn:hover { background: var(--raised); color: var(--text); }
 .icon-btn.sm { width: 30px; height: 30px; border-radius: 8px; }
 .icon-btn.sm .ico { width: 16px; height: 16px; }
+/* the download arrow bobs while a GIF is being made */
+.icon-btn.busy { cursor: progress; color: var(--accent); }
+.icon-btn.busy .ico { animation: nudge 0.8s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(3px); } }
 
 input[type="text"], input:not([type]) {
   width: 100%;

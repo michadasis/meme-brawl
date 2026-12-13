@@ -86,22 +86,7 @@ function wrap(ctx, text, max) {
   return lines;
 }
 
-export async function renderMeme(meme, maxW = 1000) {
-  const t = template(meme.tpl);
-  const img = await loadImage(t.url).catch(() => {
-    if (!t.alt) throw new Error('image failed');
-    t.url = t.alt;
-    t.alt = null;
-    return loadImage(t.url);
-  });
-  await document.fonts.load('40px Anton').catch(() => {});
-  const W = Math.min(maxW, img.naturalWidth || t.w);
-  const H = Math.round(W * (img.naturalHeight || t.h) / (img.naturalWidth || t.w));
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, W, H);
+function captions(ctx, meme, W, H) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -123,17 +108,100 @@ export async function renderMeme(meme, maxW = 1000) {
       ctx.fillText(line, cx, y);
     });
   }
+}
+
+export async function renderMeme(meme, maxW = 1000) {
+  const t = template(meme.tpl);
+  const img = await loadImage(t.url).catch(() => {
+    if (!t.alt) throw new Error('image failed');
+    t.url = t.alt;
+    t.alt = null;
+    return loadImage(t.url);
+  });
+  await document.fonts.load('40px Anton').catch(() => {});
+  const W = Math.min(maxW, img.naturalWidth || t.w);
+  const H = Math.round(W * (img.naturalHeight || t.h) / (img.naturalWidth || t.w));
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, W, H);
+  captions(ctx, meme, W, H);
   return canvas;
 }
 
-export async function downloadMeme(meme, name = 'meme') {
-  const canvas = await renderMeme(meme, 1200);
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+/* ---------- GIF memes as real GIFs ---------- */
+
+// imgflip only lets its own site read the pixels of its videos, so they come through our domain
+// (a rewrite in vercel.json, and the vite proxy locally)
+const sameSite = (t) => `/media/${t.id}.mp4`;
+const GIF_FPS = 10;
+const GIF_SECS = 10;
+const GIF_WIDTH = 480;
+
+function seek(v, time) {
+  return new Promise((ok) => {
+    const done = () => { clearTimeout(timer); ok(); };
+    const timer = setTimeout(done, 3000);
+    v.addEventListener('seeked', done, { once: true });
+    v.currentTime = time;
+  });
+}
+
+export async function renderGif(meme, onProgress) {
+  const t = template(meme.tpl);
+  const [{ GIFEncoder, quantize, applyPalette }, v] = await Promise.all([
+    import('gifenc'),
+    new Promise((ok, no) => {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.onloadeddata = () => ok(v);
+      v.onerror = () => no(new Error('video failed'));
+      v.src = sameSite(t);
+    }),
+  ]);
+  await document.fonts.load('40px Anton').catch(() => {});
+  const W = Math.min(GIF_WIDTH, v.videoWidth);
+  const H = Math.round(W * v.videoHeight / v.videoWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // long ones get cut off, nobody wants a 40MB GIF in the group chat
+  const frames = Math.max(1, Math.round(Math.min(v.duration || 1, GIF_SECS) * GIF_FPS));
+  const gif = GIFEncoder();
+  for (let i = 0; i < frames; i++) {
+    await seek(v, i / GIF_FPS);
+    ctx.drawImage(v, 0, 0, W, H);
+    captions(ctx, meme, W, H);
+    const { data } = ctx.getImageData(0, 0, W, H);
+    const palette = quantize(data, 256);
+    gif.writeFrame(applyPalette(data, palette), W, H, { palette, delay: 1000 / GIF_FPS });
+    onProgress?.((i + 1) / frames);
+  }
+  gif.finish();
+  v.removeAttribute('src');
+  v.load();
+  return new Blob([gif.bytes()], { type: 'image/gif' });
+}
+
+function save(blob, name, ext) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${name.replace(/[^\w-]+/g, '-').toLowerCase()}.png`;
+  a.download = `${name.replace(/[^\w-]+/g, '-').toLowerCase()}.${ext}`;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+export async function downloadMeme(meme, name = 'meme', onProgress) {
+  if (template(meme.tpl)?.video) {
+    save(await renderGif(meme, onProgress), name, 'gif');
+    return;
+  }
+  const canvas = await renderMeme(meme, 1200);
+  save(await new Promise((r) => canvas.toBlob(r, 'image/png')), name, 'png');
 }

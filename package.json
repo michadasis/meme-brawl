@@ -15,6 +15,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "gifenc": "^1.0.3",
     "peerjs": "^1.5.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

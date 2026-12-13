@@ -49,7 +49,16 @@ function Ranks({ rows, breakdown = false, delta = true, className = 'ranks' }) {
 
 function MemeCard({ g, i, s, points = true }) {
   const buddies = (g.buddies || []).map((id) => s.players.find((p) => p.pid === id)).filter(Boolean);
-  const save = () => downloadMeme(g.meme, `meme-brawl-${g.name}`).catch(() => toast("Couldn't save that one, the image wouldn't load"));
+  const gif = !!template(g.meme.tpl)?.video;
+  // GIFs take a few seconds to put together, the button shows how far along it is
+  const [making, setMaking] = useState(null);
+  const save = () => {
+    if (making != null) return;
+    if (gif) setMaking(0);
+    downloadMeme(g.meme, `meme-brawl-${g.name}`, (p) => setMaking(p))
+      .catch(() => toast(gif ? "Couldn't make that GIF, the video wouldn't load" : "Couldn't save that one, the image wouldn't load"))
+      .finally(() => setMaking(null));
+  };
   return (
     <figure className="gcard" style={{ '--i': i }}>
       <div className="gmeme"><Meme meme={g.meme} /></div>
@@ -57,7 +66,12 @@ function MemeCard({ g, i, s, points = true }) {
         <div className="gtop">
           <span className="by">{g.avatar && <Avatar a={g.avatar} />}<span>{g.name}</span></span>
           {points && <span className={`gpts ${tone(g.points)}`}>{signed(g.points)}</span>}
-          {!template(g.meme.tpl)?.video && <button className="icon-btn sm" title="Download" onClick={save}><Icon name="download" /></button>}
+          <button
+            className={`icon-btn sm${making != null ? ' busy' : ''}`} onClick={save} disabled={making != null}
+            title={making != null ? `Making the GIF ${Math.round(making * 100)}%` : gif ? 'Download GIF' : 'Download'}
+          >
+            <Icon name="download" />
+          </button>
         </div>
         {points && (
           <div className="gbottom">

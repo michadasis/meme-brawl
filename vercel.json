@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/media/:id([a-z0-9]{1,12})\\.mp4", "destination": "https://i.imgflip.com/:id.mp4" }
+  ]
+}
